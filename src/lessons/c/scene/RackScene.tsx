@@ -63,6 +63,8 @@ import {
   reachProgress,
   type FirstPersonHands,
 } from './hands';
+import { getServerModel, serverHeightInches, type ServerModelId } from '../../../equipment/server-catalog';
+import { buildServerMesh, type ServerMeshGroup } from '../../../equipment/server-mesh';
 
 type SelectedEndpoint = { id: string; label: string } | null;
 type ConnectedFocus = { cableId: string; label: string } | null;
@@ -274,6 +276,10 @@ function serverCenterY(startU: number): number {
   return (startU - 1) * U_HEIGHT_INCHES + (SERVER_HEIGHT_U * U_HEIGHT_INCHES) / 2;
 }
 
+function deviceCenterY(startU: number, heightU: number): number {
+  return (startU - 1) * U_HEIGHT_INCHES + (heightU * U_HEIGHT_INCHES) / 2;
+}
+
 // A rail occupies only the lowest U of the device it carries (holes 1 and 3 of that U).
 function railCenterY(u: number): number {
   return (u - 0.5) * U_HEIGHT_INCHES;
@@ -371,28 +377,65 @@ function addRack(scene: THREE.Scene, interactionRoot: THREE.Group): void {
   interactionRoot.add(candidateTargets);
 }
 
+function createServerVisual(modelId: ServerModelId, displayName: string): ServerMeshGroup {
+  const model = getServerModel(modelId);
+  if (!model) throw new Error(`Unknown Nebula server model: ${modelId}`);
+  const visual = buildServerMesh(model, { name: `server-catalog:${displayName}` });
+  const powerButton = visual.getObjectByName('power-button');
+  if (powerButton) powerButton.visible = false;
+  for (const objectName of ['name-label', 'service-tag-tab']) {
+    const plate = visual.getObjectByName(objectName) as THREE.Mesh | undefined;
+    if (!plate) continue;
+    const materials = Array.isArray(plate.material) ? plate.material : [plate.material];
+    for (const material of materials) {
+      if (material instanceof THREE.MeshBasicMaterial || material instanceof THREE.MeshStandardMaterial) material.color.set(0x0a171d);
+    }
+  }
+  // The strip under the drive bays is the only free room for a name plate.
+  const label = textPlane(displayName, '#e7f8f2', model.heightU === 1 ? 0.5 : 0.82);
+  label.name = 'server-name-label';
+  label.position.set(-5.3, -serverHeightInches(model) / 2 + (model.heightU === 1 ? 0.3 : 0.5), SERVER_DEPTH / 2 + 0.34);
+  label.userData.detail = true;
+  label.userData.raycastable = false;
+  label.raycast = () => undefined;
+  label.renderOrder = 3;
+  visual.add(label);
+  return visual;
+}
+
 function addDevice(scene: THREE.Scene, name: string, u: number, heightU: number, color: number, kind: 'server' | 'switch' | 'ups', targetMap?: Map<string, THREE.Object3D>): THREE.Group {
   const group = new THREE.Group();
   const deviceId = name === 'SW-CORE' ? 'sw-core' : name === 'SW-MGMT' ? 'sw-mgmt' : name === 'SRV-FS01' ? 'srv-fs01' : name === 'SRV-DB01' ? 'srv-db01' : name === 'UPS' ? 'ups-01' : name.toLowerCase();
   group.name = `device:${deviceId}`;
   group.userData.deviceId = deviceId;
-  const height = heightU * U_HEIGHT_INCHES - 0.12;
   const deviceDepth = kind === 'switch' ? 16 : SERVER_DEPTH;
-  const body = new THREE.Mesh(new THREE.BoxGeometry(18.7, height, deviceDepth), standardMaterial(color));
-  body.userData.chassis = kind === 'server' || kind === 'switch' || kind === 'ups';
-  group.add(body);
-  const face = new THREE.Mesh(new THREE.BoxGeometry(18.4, height - 0.14, 0.16), standardMaterial(COLORS.chassisFace));
-  face.position.z = deviceDepth / 2 + 0.06;
-  group.add(face);
-  const bezel = new THREE.Mesh(new THREE.BoxGeometry(17.8, height - 0.32, 0.08), standardMaterial(kind === 'switch' ? 0x123a45 : 0x172b33));
-  bezel.position.z = deviceDepth / 2 + 0.18;
-  group.add(bezel);
-  for (let index = 0; index < (kind === 'switch' ? 12 : 4); index += 1) {
-    const led = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), standardMaterial(index % 3 === 0 ? COLORS.mint : COLORS.cyan, { emissive: index % 3 === 0 ? COLORS.mint : COLORS.cyan, emissiveIntensity: 0.4 }));
-    led.position.set(-7.3 + index * 1.2, 0, deviceDepth / 2 + 0.31);
-    group.add(led);
+  const serverModelId = kind === 'server'
+    ? heightU === 1 ? 'nebula-n1-general' : heightU === 2 ? 'nebula-n2-general' : heightU === 4 ? 'nebula-s4-storage' : null
+    : null;
+  const serverModel = serverModelId ? getServerModel(serverModelId) : undefined;
+  if (kind === 'server' && !serverModel) throw new Error(`No Nebula server model for ${heightU}U ${name}`);
+  const height = serverModel ? serverHeightInches(serverModel) : heightU * U_HEIGHT_INCHES - 0.12;
+
+  if (serverModel) {
+    group.add(createServerVisual(serverModel.id, name));
+  } else {
+    const body = new THREE.Mesh(new THREE.BoxGeometry(18.7, height, deviceDepth), standardMaterial(color));
+    body.userData.chassis = kind === 'switch' || kind === 'ups';
+    group.add(body);
+    const face = new THREE.Mesh(new THREE.BoxGeometry(18.4, height - 0.14, 0.16), standardMaterial(COLORS.chassisFace));
+    face.position.z = deviceDepth / 2 + 0.06;
+    group.add(face);
+    const bezel = new THREE.Mesh(new THREE.BoxGeometry(17.8, height - 0.32, 0.08), standardMaterial(kind === 'switch' ? 0x123a45 : 0x172b33));
+    bezel.position.z = deviceDepth / 2 + 0.18;
+    group.add(bezel);
+    for (let index = 0; index < (kind === 'switch' ? 12 : 4); index += 1) {
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), standardMaterial(index % 3 === 0 ? COLORS.mint : COLORS.cyan, { emissive: index % 3 === 0 ? COLORS.mint : COLORS.cyan, emissiveIntensity: 0.4 }));
+      led.position.set(-7.3 + index * 1.2, 0, deviceDepth / 2 + 0.31);
+      group.add(led);
+    }
   }
-  if (kind === 'server' || kind === 'ups') {
+
+  if (kind === 'ups') {
     for (let bay = 0; bay < 4; bay += 1) {
       const slot = new THREE.Mesh(new THREE.BoxGeometry(2.6, Math.min(0.55, height * 0.45), 0.1), standardMaterial(0x0a171d));
       slot.position.set(-6.4 + bay * 3.7, 0, deviceDepth / 2 + 0.3);
@@ -409,28 +452,40 @@ function addDevice(scene: THREE.Scene, name: string, u: number, heightU: number,
       group.add(earTarget);
       targetMap?.set(earTargetId, earTarget);
     }
+  } else if (kind === 'server') {
+    for (const x of [-9.8, 9.8]) {
+      const earTargetId = `${deviceId}:ear:${x < 0 ? 'left' : 'right'}`;
+      const earTarget = targetMesh(earTargetId, new THREE.BoxGeometry(1.5, 3.3, 1.6).translate(0, -0.875, 0), basicMaterial(0xffffff, { transparent: true, opacity: 0, depthWrite: false }));
+      earTarget.position.set(x, 0.875, deviceDepth / 2 + 0.5);
+      group.add(earTarget);
+      targetMap?.set(earTargetId, earTarget);
+    }
   }
+
   // The switches are mounted from the rear: their port face is flush with the rear posts.
   const groupZ = kind === 'switch' ? postZ['rear-left'] + deviceDepth / 2 : RACK_FRONT_Z - deviceDepth / 2;
-  group.position.set(0, serverCenterY(u), groupZ);
-  const label = textPlane(name, '#e7f8f2', heightU === 1 ? 0.8 : 0.95);
-  label.position.set(-6.9, heightU === 1 ? 0.3 : height / 2 - 0.6, deviceDepth / 2 + 0.42);
-  group.add(label);
-  if (kind === 'server' || kind === 'ups') {
+  group.position.set(0, kind === 'server' ? deviceCenterY(u, heightU) : serverCenterY(u), groupZ);
+  if (kind !== 'server') {
+    const label = textPlane(name, '#e7f8f2', heightU === 1 ? 0.8 : 0.95);
+    label.position.set(-6.9, heightU === 1 ? 0.3 : height / 2 - 0.6, deviceDepth / 2 + 0.42);
+    group.add(label);
+  }
+  if (kind === 'ups') {
     const rearFace = new THREE.Mesh(new THREE.BoxGeometry(18.3, height - 0.16, 0.14), standardMaterial(0x10252d));
     rearFace.position.z = -deviceDepth / 2 - 0.06;
     group.add(rearFace);
   }
   if (kind === 'server') {
+    const powerY = -height / 2 + 0.6;
     const powerButton = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.82, 0.2), standardMaterial(COLORS.amber, { roughness: 0.7 }));
     powerButton.name = `${deviceId}-power`;
-    powerButton.position.set(7.2, -0.5, deviceDepth / 2 + 0.42);
+    powerButton.position.set(7.2, powerY, deviceDepth / 2 + 0.42);
     powerButton.userData.rackAction = 'power';
     powerButton.userData.face = 1;
     powerButton.userData.deviceId = deviceId;
     group.add(powerButton);
     const powerLabel = textPlane('NÚT NGUỒN', '#1a1206', 0.5);
-    powerLabel.position.set(7.2, -0.5, deviceDepth / 2 + 0.55);
+    powerLabel.position.set(7.2, powerY, deviceDepth / 2 + 0.55);
     powerLabel.userData.rackAction = 'power';
     powerLabel.userData.face = 1;
     powerLabel.userData.deviceId = deviceId;
@@ -488,12 +543,12 @@ function addDevice(scene: THREE.Scene, name: string, u: number, heightU: number,
 function addRackDevices(scene: THREE.Scene, targetMap: Map<string, THREE.Object3D>): { movableDevices: Map<MovableDeviceId, THREE.Group>; fixtureDevices: Map<FixtureId, THREE.Group> } {
   const movableDevices = new Map<MovableDeviceId, THREE.Group>();
   const fixtureDevices = new Map<FixtureId, THREE.Group>();
-  for (const [name, u, color, kind, deviceId] of [
-    ['UPS', 1, 0x3e5960, 'ups', 'ups-01'],
-    ['SRV-DB01', 5, 0x304b58, 'server', 'srv-db01'],
-    ['SRV-FS01', 10, 0x304b58, 'server', 'srv-fs01'],
+  for (const [name, u, heightU, color, kind, deviceId] of [
+    ['UPS', 1, 2, 0x3e5960, 'ups', 'ups-01'],
+    ['SRV-DB01', 5, 2, 0x304b58, 'server', 'srv-db01'],
+    ['SRV-FS01', 10, 2, 0x304b58, 'server', 'srv-fs01'],
   ] as const) {
-    const group = addDevice(scene, name, u, 2, color, kind, targetMap);
+    const group = addDevice(scene, name, u, heightU, color, kind, targetMap);
     const targetId = `${deviceId}:object`;
     group.userData.draggable = targetId;
     // Wide enough to take in both ear plates: they are what a hand grabs first.
@@ -672,50 +727,8 @@ function addServerModel(scene: THREE.Scene, targetMap: Map<string, THREE.Object3
   server.name = 'device:srv-app02';
   server.userData.deviceId = 'srv-app02';
   server.userData.draggable = 'server:object';
-  const body = new THREE.Mesh(new THREE.BoxGeometry(18.6, 3.3, SERVER_DEPTH), standardMaterial(COLORS.chassis));
-  body.userData.draggable = 'server:object';
-  body.userData.chassis = true;
-  server.add(body);
-  const top = new THREE.Mesh(new THREE.BoxGeometry(18.2, 0.14, SERVER_DEPTH - 0.2), standardMaterial(0x739692, { metalness: 0.48, roughness: 0.5 }));
-  top.position.y = 1.71;
-  server.add(top);
-  const lidSeam = new THREE.Mesh(new THREE.BoxGeometry(17.65, 0.035, 0.08), standardMaterial(COLORS.chassisDark));
-  lidSeam.position.set(0, 1.79, SERVER_DEPTH / 2 - 0.72);
-  server.add(lidSeam);
-  for (let vent = 0; vent < 8; vent += 1) {
-    const slot = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.035, 1.7), standardMaterial(COLORS.chassisDark));
-    slot.position.set(2.2 + (vent % 4) * 0.48, 1.79, -2.9 + Math.floor(vent / 4) * 2.2);
-    server.add(slot);
-  }
-  const front = new THREE.Mesh(new THREE.BoxGeometry(18.35, 3.05, 0.16), standardMaterial(COLORS.chassisFace));
-  front.position.z = SERVER_DEPTH / 2 + 0.06;
-  server.add(front);
-  const bezel = new THREE.Mesh(new THREE.BoxGeometry(17.7, 2.72, 0.12), standardMaterial(0x10232b));
-  bezel.position.z = SERVER_DEPTH / 2 + 0.14;
-  server.add(bezel);
-  for (let bay = 0; bay < 6; bay += 1) {
-    const drive = new THREE.Mesh(new THREE.BoxGeometry(2.15, 1.0, 0.1), standardMaterial(0x071116));
-    drive.position.set(-6.1 + bay * 2.45, 0.28, SERVER_DEPTH / 2 + 0.2);
-    server.add(drive);
-    const latch = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.6, 0.08), standardMaterial(COLORS.postEdge));
-    latch.position.set(-6.1 + bay * 2.45 + 0.72, 0.28, SERVER_DEPTH / 2 + 0.25);
-    server.add(latch);
-  }
-  for (let vent = 0; vent < 11; vent += 1) {
-    const slot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.45, 0.1), standardMaterial(0x061016));
-    slot.position.set(5.1 + (vent % 6) * 0.38, -0.45 + Math.floor(vent / 6) * 0.55, SERVER_DEPTH / 2 + 0.2);
-    server.add(slot);
-  }
-  const name = textPlane('SRV-APP02', '#e7f8f2', 0.95);
-  name.position.set(-5.3, -1.05, SERVER_DEPTH / 2 + 0.3);
-  server.add(name);
-  for (const x of [-9.8, 9.8]) {
-    const ear = new THREE.Mesh(new THREE.BoxGeometry(1.2, 3.25, 0.34), standardMaterial(COLORS.silver, { metalness: 0.55, roughness: 0.35 }));
-    ear.position.set(x, 0, RACK_FRONT_Z + 0.45);
-    ear.userData.draggable = 'server:object';
-    ear.userData.chassis = true;
-    server.add(ear);
-  }
+  server.add(createServerVisual('nebula-n2-general', 'SRV-APP02'));
+
   const leftEar = targetMesh('ear:left', new THREE.BoxGeometry(1.5, 3.3, 1.6).translate(0, -0.875, 0), basicMaterial(0xffffff, { transparent: true, opacity: 0, depthWrite: false }));
   const rightEar = targetMesh('ear:right', new THREE.BoxGeometry(1.5, 3.3, 1.6).translate(0, -0.875, 0), basicMaterial(0xffffff, { transparent: true, opacity: 0, depthWrite: false }));
   leftEar.position.set(-9.9, 0.875, RACK_FRONT_Z + 0.5);
@@ -724,45 +737,16 @@ function addServerModel(scene: THREE.Scene, targetMap: Map<string, THREE.Object3
   targetMap.set('ear:left', leftEar);
   targetMap.set('ear:right', rightEar);
 
-  const rearPanel = new THREE.Mesh(new THREE.BoxGeometry(18.2, 3.0, 0.12), standardMaterial(0x152a32));
-  rearPanel.position.z = -SERVER_DEPTH / 2 - 0.06;
-  server.add(rearPanel);
-  for (const x of [-6.6, 6.6]) {
-    const psu = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.2, 0.22), standardMaterial(0x0a171d));
-    psu.position.set(x, 0, -SERVER_DEPTH / 2 - 0.18);
-    server.add(psu);
-  }
-  for (const x of [-1.8, 1.8]) {
-    const network = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.66, 0.18), standardMaterial(0x0a171d));
-    network.position.set(x, 0.72, -SERVER_DEPTH / 2 - 0.18);
-    server.add(network);
-  }
-  const strip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.65, SERVER_DEPTH - 0.3), standardMaterial(COLORS.silver));
-  strip.position.x = -9.1;
-  server.add(strip, strip.clone());
-  (server.children.at(-1) as THREE.Mesh).position.x = 9.1;
   const led = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), standardMaterial(COLORS.mint, { emissive: COLORS.mint, emissiveIntensity: 0.7 }));
   led.name = 'server-power-led';
   led.userData.serverLed = true;
-  led.position.set(7.2, -1.08, SERVER_DEPTH / 2 + 0.32);
+  led.position.set(5.35, -1.08, SERVER_DEPTH / 2 + 0.34);
   server.add(led);
-  const powerButton = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.12, 16), standardMaterial(COLORS.silver, { metalness: 0.7, roughness: 0.35 }));
-  powerButton.name = 'server-power-button';
-  powerButton.rotation.x = Math.PI / 2;
-  powerButton.position.set(7.2, -0.5, SERVER_DEPTH / 2 + 0.33);
-  server.add(powerButton);
 
   const dragTarget = transparentTarget('server:object', new THREE.BoxGeometry(20.9, 3.8, SERVER_DEPTH + 0.8));
   dragTarget.userData.draggable = 'server:object';
   server.add(dragTarget);
   targetMap.set('server:object', dragTarget);
-  server.traverse((node) => {
-    const mesh = node as THREE.Mesh;
-    if (!mesh.material) return;
-    mesh.material = Array.isArray(mesh.material)
-      ? mesh.material.map((material) => material.clone())
-      : mesh.material.clone();
-  });
   scene.add(server);
   return server;
 }
@@ -1525,8 +1509,14 @@ const POST_TARGET = /(^|:)(nut|rail):/;
 
 // How far along the ray the first solid device surface is. A server faded for a post tool does not count.
 function chassisDistance(raycaster: THREE.Raycaster, targetMap: Map<string, THREE.Object3D>): number | null {
-  const bodies = ['server:object', 'srv-fs01:object', 'srv-db01:object', 'ups-01:object', ...FIXTURE_IDS.map((deviceId) => `${deviceId}:object`)]
-    .flatMap((id) => targetMap.get(id)?.parent?.children.filter((child) => child.userData.chassis && !((child as THREE.Mesh).material as THREE.Material).transparent) ?? []);
+  const bodies: THREE.Object3D[] = [];
+  for (const id of ['server:object', 'srv-fs01:object', 'srv-db01:object', 'ups-01:object', ...FIXTURE_IDS.map((deviceId) => `${deviceId}:object`)]) {
+    targetMap.get(id)?.parent?.traverse((child) => {
+      if (!child.userData.chassis) return;
+      const material = (child as THREE.Mesh).material as THREE.Material | undefined;
+      if (!material || !material.transparent) bodies.push(child);
+    });
+  }
   return raycaster.intersectObjects(bodies, false)[0]?.distance ?? null;
 }
 

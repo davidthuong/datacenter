@@ -37,6 +37,7 @@ Mỗi bài có tiến độ riêng (lưu trong `localStorage`), gợi ý ba mứ
 - Cắm dây bằng cách chạm hai đầu, hoặc kéo từ đầu này sang đầu kia khi nhìn từ phía sau.
 - Góc nhìn xoay: kéo nền để xoay, lăn chuột hoặc hai ngón để zoom. Có sẵn các góc **Trước**, **Sau**, **Bên**, **Cận cảnh**, **Toàn rack**.
 - **Góc nhìn đứng** (góc nhìn thứ nhất): đứng trước rack ở tầm mắt người thật, kéo để nhìn quanh, W A S D để đi, nút mũi tên để bước ngang, đứng lên hoặc ngồi xuống. Nhìn thấy hai bàn tay của mình và dụng cụ đang cầm.
+- Server thuộc các dòng máy hư cấu Nebula, có khay ổ, đèn, tay cầm, nguồn và cổng mặt sau.
 - Tháo được mọi thiết bị trong rack: server, UPS, switch, PDU. Nút **Hướng dẫn thao tác** giải thích từng bước.
 
 ## Kiểm thử
