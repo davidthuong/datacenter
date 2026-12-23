@@ -55,6 +55,14 @@ import {
   type FirstPersonPreset,
   type FirstPersonState,
 } from './first-person';
+import {
+  createArmWithHand,
+  createFirstPersonHands,
+  handToolForSelection,
+  poseFirstPersonHands,
+  reachProgress,
+  type FirstPersonHands,
+} from './hands';
 
 type SelectedEndpoint = { id: string; label: string } | null;
 type ConnectedFocus = { cableId: string; label: string } | null;
@@ -99,6 +107,7 @@ type SceneData = {
   attachedRails: THREE.Group;
   nuts: THREE.Group;
   helper: THREE.Group;
+  hands: FirstPersonHands;
   serverDropTargets: THREE.Group;
 };
 
@@ -761,43 +770,46 @@ function addServerModel(scene: THREE.Scene, targetMap: Map<string, THREE.Object3
 function addHelper(): THREE.Group {
   const helper = new THREE.Group();
   helper.name = 'rack-helper';
-  const clothing = standardMaterial(0x3d8890);
-  const skin = standardMaterial(0xd9a184, { metalness: 0.04, roughness: 0.82 });
-  // The rack is measured in inches: make the colleague roughly 66 in tall,
-  // while keeping the hands at the U14 work zone used for the lift.
+  helper.userData.helperVisual = true;
+  const clothing = standardMaterial(0x3d8890, { roughness: 0.78 });
+  const skin = standardMaterial(0xb7d2ca, { metalness: 0.04, roughness: 0.82 });
+
+  // Keep the existing 66 in envelope: the tapered body reads as a person without
+  // changing the collision/layout measurements in geometry.ts.
   for (const x of [-2, 2]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(1.7, 24, 1.8), clothing);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 1.02, 24, 12), clothing);
+    leg.name = 'helper-leg';
     leg.position.set(x, 12, 0);
     helper.add(leg);
   }
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(6, 25, 3.6), clothing);
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 3.15, 25, 12), clothing);
+  torso.name = 'helper-tapered-torso';
   torso.position.y = 36.5;
   helper.add(torso);
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 4, 12), skin);
+  const shoulders = new THREE.Mesh(new THREE.CapsuleGeometry(3.1, 2.8, 8, 12), clothing);
+  shoulders.name = 'helper-shoulders';
+  shoulders.rotation.z = Math.PI / 2;
+  shoulders.position.y = 47;
+  helper.add(shoulders);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.2, 3.2, 12), skin);
   neck.position.y = 51;
   helper.add(neck);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(3.8, 18, 14), skin);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(3.55, 18, 14), skin);
+  head.name = 'helper-head';
   head.position.y = 56.5;
   helper.add(head);
-  // Upper arm and forearm run shoulder to elbow to hand, so the hands stay attached to the body.
-  const limb = (from: THREE.Vector3, to: THREE.Vector3): void => {
-    const span = to.clone().sub(from);
-    const bone = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, span.length(), 10), clothing);
-    bone.position.copy(from).addScaledVector(span, 0.5);
-    bone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), span.normalize());
-    helper.add(bone);
-  };
-  for (const x of [-3.6, 3.6]) {
+
+  // The shared arm/hand builder gives the colleague articulated hands and the
+  // first-person view the same visual language.
+  for (const x of [-3.1, 3.1]) {
     const shoulder = new THREE.Vector3(x, 46.5, 0);
-    const elbow = new THREE.Vector3(x, 32, -1);
-    const grip = new THREE.Vector3(x, 24.5, -8.5);
-    limb(shoulder, elbow);
-    limb(elbow, grip);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.9, 12, 8), skin);
-    hand.position.copy(grip);
-    helper.add(hand);
+    const grip = new THREE.Vector3(x * 1.08, 24.5, -8.5);
+    const arm = createArmWithHand(shoulder, grip, { sleeveColor: 0x3d8890, skinColor: 0xb7d2ca, scale: 1.8, handSide: x < 0 ? 1 : -1 });
+    arm.name = x < 0 ? 'helper-left-arm' : 'helper-right-arm';
+    helper.add(arm);
   }
-  addText(helper, 'HỖ TRỢ', [0, 64.5, 0], '#7af0bd', 4.2, 0.9);
+  const label = addText(helper, 'HỖ TRỢ', [0, 64.5, 0], '#7af0bd', 4.2, 0.9);
+  label.userData.helperVisual = true;
   return helper;
 }
 
@@ -810,6 +822,59 @@ function placeHelper(helper: THREE.Group, serverAt: THREE.Vector3, carrying: boo
     helper.position.copy(HELPER_IDLE);
     helper.rotation.y = -Math.PI / 2;
   }
+}
+
+const HELPER_CHEST_Y = 40;
+
+function setHelperOpacity(helper: THREE.Group, opacity: number): void {
+  // Called on every frame, so touch the materials only when the value changes.
+  if (helper.userData.opacity === opacity) return;
+  helper.userData.opacity = opacity;
+  helper.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.material) return;
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    materials.forEach((item) => {
+      const material = item as THREE.Material & { userData: Record<string, unknown> };
+      const solid = (material.userData.helperSolid ??= { transparent: material.transparent, opacity: material.opacity, depthWrite: material.depthWrite }) as { transparent: boolean; opacity: number; depthWrite: boolean };
+      Object.assign(material, opacity < 1
+        ? { transparent: true, opacity, depthWrite: false }
+        : solid);
+      material.needsUpdate = true;
+    });
+  });
+}
+
+function updateHelperDepth(sceneData: SceneData, camera: THREE.Camera, state: State): void {
+  if (!sceneData.helper.visible) return;
+  const activeDevice = activeInteractionDevice(state);
+  const activePosition = activeDevice === 'srv-app02'
+    ? sceneData.server.getWorldPosition(new THREE.Vector3())
+    : sceneData.movableDevices.get(activeDevice)?.getWorldPosition(new THREE.Vector3()) ?? HELPER_IDLE;
+  // Fade the colleague only while they stand on the line of sight, in front of the device.
+  const toHelper = sceneData.helper.getWorldPosition(new THREE.Vector3()).setY(HELPER_CHEST_Y).sub(camera.position);
+  const toTarget = activePosition.clone().sub(camera.position);
+  const blocking = toHelper.length() < toTarget.length() && toHelper.angleTo(toTarget) < 0.22;
+  const standing = sceneData.scene.userData.firstPersonMode === 'standing';
+  setHelperOpacity(sceneData.helper, standing && blocking ? 0.28 : 1);
+}
+
+function updateFirstPersonHands(sceneData: SceneData, state: State): void {
+  const userData = sceneData.scene.userData;
+  const mode = (userData.firstPersonMode as FirstPersonMode | undefined) ?? 'orbit';
+  const tool = typeof userData.handsTool === 'string' ? userData.handsTool : null;
+  const cableInHand = Boolean(userData.cableInHand);
+  const carrying = MOVABLE_DEVICE_IDS.some((deviceId) => mountOf(state, deviceId).position === 'held')
+    || FIXTURE_IDS.some((deviceId) => fixtureOf(state, deviceId).position === 'held');
+  const dialogOpen = typeof document !== 'undefined' && Boolean(document.querySelector('[role="dialog"]'));
+  poseFirstPersonHands(sceneData.hands, {
+    visible: mode === 'standing' && !dialogOpen,
+    viewportWidth: Number(userData.handsViewportWidth ?? 640),
+    pointerSide: Number(userData.handsPointerSide ?? 0),
+    carrying,
+    tool: handToolForSelection(tool, cableInHand),
+    reach: Number(userData.handsReach ?? 0),
+  });
 }
 
 function fixtureRackPosition(deviceId: FixtureId, startU: number): THREE.Vector3 {
@@ -1082,8 +1147,9 @@ function makeScene(): SceneData {
   const attachedRails = new THREE.Group();
   const nuts = new THREE.Group();
   const helper = new THREE.Group();
+  const hands = createFirstPersonHands();
   const serverDropTargets = new THREE.Group();
-  scene.add(attachedRails, nuts, helper, serverDropTargets);
+  scene.add(attachedRails, nuts, helper, hands.group, serverDropTargets);
   const server = addServerModel(scene, targetMap);
   addCablingScene(cablingGroup, endpointMap, server);
   scene.add(cablingGroup);
@@ -1100,7 +1166,7 @@ function makeScene(): SceneData {
   targetMap.set('server:front', serverFrontTarget);
   targetMap.set('server:rear', serverRearTarget);
   scene.add(interactionRoot);
-  return { scene, interactionRoot, targetMap, endpointMap, cablingGroup, server, movableDevices, fixtureDevices, attachedRails, nuts, helper, serverDropTargets };
+  return { scene, interactionRoot, targetMap, endpointMap, cablingGroup, server, movableDevices, fixtureDevices, attachedRails, nuts, helper, hands, serverDropTargets };
 }
 
 function createRail(side: RailSide, u: number, extended = false): THREE.Group {
@@ -1600,7 +1666,7 @@ function applyFocusVisibility(sceneData: SceneData, focus: FocusView | null): vo
   // raycast or leave a floating slab in the phone view.
   const allowedDeviceName = `device:${focusedDevice}`;
   for (const child of scene.children) {
-    if (child instanceof THREE.Light || child.name === 'rack-cabling' || child.name === allowedDeviceName) child.visible = true;
+    if (child instanceof THREE.Light || child.name === 'rack-cabling' || child.name === allowedDeviceName || child.name === 'rack-camera') child.visible = true;
     else child.visible = false;
   }
   interactionRoot.visible = true;
@@ -1661,6 +1727,9 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
   const heldKeysRef = useRef(new Set<string>());
   const movementFrameRef = useRef<number | null>(null);
   const movementLastTimeRef = useRef<number | null>(null);
+  const handsReachStartRef = useRef<number | null>(null);
+  const handsReachFrameRef = useRef<number | null>(null);
+  const handsPointerSideRef = useRef(0);
   const dragRef = useRef<DragState>(null);
   const toolRef = useRef<RackTool | null>(null);
   const [railDeviceChoice, setRailDeviceChoice] = useState<MovableDeviceId>('srv-app02');
@@ -1722,8 +1791,11 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     host.appendChild(renderer.domElement);
     rendererRef.current = renderer;
     const camera = new THREE.PerspectiveCamera(39, 1, 0.1, 440);
+    camera.name = 'rack-camera';
     cameraRef.current = camera;
     const sceneData = makeScene();
+    camera.add(sceneData.hands.group);
+    sceneData.scene.add(camera);
     sceneDataRef.current = sceneData;
     sceneData.scene.add(new THREE.HemisphereLight(0xd8fff5, 0x071116, 2.3));
     const key = new THREE.DirectionalLight(0xffffff, 3.8);
@@ -1736,7 +1808,42 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     rim.position.set(28, 34, 30);
     sceneData.scene.add(rim);
 
-    const render = () => renderer.render(sceneData.scene, camera);
+    const render = () => {
+      const start = handsReachStartRef.current;
+      sceneData.scene.userData.firstPersonMode = firstPersonModeRef.current;
+      sceneData.scene.userData.handsTool = toolRef.current;
+      sceneData.scene.userData.cableInHand = Boolean(cableDragRef.current);
+      sceneData.scene.userData.handsViewportWidth = host.clientWidth || 640;
+      sceneData.scene.userData.handsPointerSide = handsPointerSideRef.current;
+      sceneData.scene.userData.handsReach = start === null ? 0 : reachProgress(performance.now() - start);
+      updateFirstPersonHands(sceneData, stateRef.current);
+      updateHelperDepth(sceneData, camera, stateRef.current);
+      renderer.render(sceneData.scene, camera);
+    };
+    const updateHands = (now = performance.now()) => {
+      const start = handsReachStartRef.current;
+      sceneData.scene.userData.handsReach = start === null ? 0 : reachProgress(now - start);
+      updateFirstPersonHands(sceneData, stateRef.current);
+      updateHelperDepth(sceneData, camera, stateRef.current);
+    };
+    const animateHands = (now: number) => {
+      updateHands(now);
+      render();
+      if (handsReachStartRef.current !== null && now - handsReachStartRef.current < 190) {
+        handsReachFrameRef.current = requestAnimationFrame(animateHands);
+      } else {
+        handsReachStartRef.current = null;
+        handsReachFrameRef.current = null;
+        updateHands(now);
+      }
+    };
+    const pulseHands = () => {
+      if (firstPersonModeRef.current !== 'standing') return;
+      handsReachStartRef.current = performance.now();
+      if (handsReachFrameRef.current === null) handsReachFrameRef.current = requestAnimationFrame(animateHands);
+      updateHands();
+      render();
+    };
     const collisionBoxes = (): FirstPersonBox[] => {
       const boxes = defaultCollisionBoxes({ includeCart: true, includeShelf: Boolean(sceneData.scene.userData.stagingShelfVisible) });
       const cart = boxes.find((box) => box.id === 'cart');
@@ -1861,6 +1968,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       }
       sceneData.scene.userData.cameraZ = camera.position.z;
       updateCablingScene(sceneData, stateRef.current);
+      updateHands();
       render();
     };
     const focusCamera = (view: FocusView) => {
@@ -2164,6 +2272,8 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     };
     const move = (event: PointerEvent) => {
       const point = pointerCoordinates(event);
+      const rect = renderer.domElement.getBoundingClientRect();
+      handsPointerSideRef.current = THREE.MathUtils.clamp(((point.x - rect.left) / Math.max(rect.width, 1)) * 2 - 1, -1, 1);
       if (pointerMapRef.current.has(event.pointerId)) pointerMapRef.current.set(event.pointerId, point);
       if (pointerMapRef.current.size >= 2) {
         const points = [...pointerMapRef.current.values()];
@@ -2312,15 +2422,18 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       const endpointHit = !usableTool ? hitEndpoint(point) ?? nearestEndpoint(point) : null;
       if (endpointHit) {
         endpointTapRef.current(endpointHit);
+        pulseHands();
         dragRef.current = { kind: 'cable', endpointId: endpointHit, pointerId: event.pointerId, moved: false };
         cableDragRef.current = { endpointId: endpointHit, pointerId: event.pointerId };
         setCableInHand(endpointHit);
         hoverEndpointRef.current = endpointHit;
         setHoverEndpoint(endpointHit);
         renderer.domElement.setPointerCapture?.(event.pointerId);
+        render();
         return;
       }
       const special = usableTool ? null : hitSpecial(point);
+      if (usableTool || special || bodyTarget) pulseHands();
       press = special ? { special: special.action, deviceId: special.deviceId, pointerId: event.pointerId, x: event.clientX, y: event.clientY } : null;
       const rawTarget = hit(point, usableTool, false);
       const target = usableTool ? toolTarget : rawTarget;
@@ -2502,6 +2615,14 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     };
     const onResize = () => resize();
     const hostResizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onResize);
+    const dialogObserver = typeof MutationObserver === 'undefined' ? null : new MutationObserver(() => {
+      const open = Boolean(document.querySelector('[role="dialog"]'));
+      if (open === dialogWasOpen) return;
+      dialogWasOpen = open;
+      render();
+    });
+    let dialogWasOpen = false;
+    if (dialogObserver && typeof document !== 'undefined') dialogObserver.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['role', 'class', 'aria-hidden'] });
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         if (guideOpenRef.current) { setGuideOpen(false); return; }
@@ -2645,7 +2766,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
         const narrow = canvasRect.width <= 600;
         const hitTargetsLargeEnough = !narrow || hitRects.every(([, rectangle]) => rectangle.right - rectangle.left >= 44 && rectangle.bottom - rectangle.top >= 44);
         const focusedDevice = sceneData.scene.userData.focusDeviceId as string | null | undefined;
-        const whitelist = !focusedDevice || sceneData.scene.children.every((child) => child instanceof THREE.Light || child.name === 'rack-cabling' || child.name === `device:${focusedDevice}` || !child.visible);
+        const whitelist = !focusedDevice || sceneData.scene.children.every((child) => child instanceof THREE.Light || child.name === 'rack-cabling' || child.name === 'rack-camera' || child.name === `device:${focusedDevice}` || !child.visible);
         const focusedEndpoints = focusedDevice ? endpoints.filter((endpoint) => endpoint.deviceId === focusedDevice) : [];
         const socketsReachable = focusedEndpoints.every((endpoint) => {
           const rectangle = endpointHitRects.get(endpoint.id);
@@ -2685,6 +2806,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       renderer.domElement.removeEventListener('wheel', wheel);
       window.removeEventListener('resize', onResize);
       hostResizeObserver?.disconnect();
+      dialogObserver?.disconnect();
       window.removeEventListener('pointermove', windowMove);
       window.removeEventListener('pointerup', windowUp);
       window.removeEventListener('pointercancel', windowUp);
@@ -2692,6 +2814,9 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onWindowBlur);
       stopMovement();
+      if (handsReachFrameRef.current !== null) cancelAnimationFrame(handsReachFrameRef.current);
+      handsReachFrameRef.current = null;
+      handsReachStartRef.current = null;
       sceneData.scene.traverse((node) => {
         const mesh = node as THREE.Mesh;
         mesh.geometry?.dispose();
