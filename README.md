@@ -27,6 +27,7 @@ Mở địa chỉ Vite hiển thị trong terminal.
 | B | Web nội bộ báo lỗi: tìm nguyên nhân trên server Linux, xử lý, không để tái diễn | `#/bai/b` |
 | C | Lắp server mới vào rack 42U: cage nut, ray, nguồn, cáp, BMC, IP, nhãn | `#/bai/c` |
 | D | Lắp một đợt bốn server (4U, 2U, 1U, 1U) vào rack đang chạy: chọn máy, ray, nguồn, 16 dây, ping, nhãn | `#/bai/d` |
+| E | Bảo trì nóng: tìm và thay nguồn, ổ đĩa hỏng khi server đang chạy, chờ RAID 5 rebuild, đóng ticket | `#/bai/e` |
 
 Mỗi bài có tiến độ riêng (lưu trong `localStorage`), gợi ý ba mức chỉ hiện khi bấm, và màn kết quả chấm theo tiêu chí. Nút **Làm lại** xóa tiến độ của bài đang mở.
 
@@ -47,6 +48,13 @@ Mỗi bài có tiến độ riêng (lưu trong `localStorage`), gợi ý ba mứ
 - Máy cao khác nhau: ray bắt ở U dưới cùng, tai bắt ở U trên cùng của máy.
 - Được làm dở nhiều máy cùng lúc, nhưng tay chỉ cầm một thiết bị. Máy nặng trên 18 kg cần gọi đồng nghiệp.
 - Đạt khi cả bốn máy đúng vị trí, đủ dây đúng cổng, ping thông cả tám địa chỉ, đủ nhãn và không có sự cố.
+
+## Bài E: bảo trì nóng
+
+- Cảnh 3D riêng: mặt trước (khay ổ), mặt sau (hai nguồn và dây), bàn linh kiện và khay linh kiện hỏng. Bấm vào linh kiện để thao tác; kéo nền để xoay, lăn hoặc chụm để zoom.
+- Tay chỉ cầm một món. Muốn đặt xuống thì bấm vào bàn hoặc khay hỏng.
+- Xem trạng thái trên terminal trước khi rút bất cứ thứ gì. Rebuild chỉ tiến khi bạn chờ (`wait 15` hoặc nút **Chờ 15 phút**).
+- Đây là bản giản lược: controller, firmware, BMC và server thật có hành vi khác nhau theo hãng; terminal cũng chỉ mô phỏng perccli/storcli/ssacli/ipmitool.
 
 ## Kiểm thử
 
