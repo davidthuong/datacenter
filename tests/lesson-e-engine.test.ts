@@ -330,6 +330,31 @@ describe('Lesson E commands, scoring, and ticket behavior', () => {
     expect(evaluate(state).criteria.find((criterion) => criterion.id === 'note')?.passed).toBe(false);
   });
 
+  it.each([
+    'Đã thay nguồn ở khoang 2 và ổ ở khay số 5',
+    'thay nguồn 2, ổ số 5',
+    'PSU 2 và ổ đĩa khay 5',
+    'đã thay PSU2, ổ khay 5',
+    'Thay bộ nguồn số 2 và ổ cứng số 5',
+    'PSU ở khoang số 2; ổ đĩa số 5',
+    'Replaced PSU #2 and disk 5',
+  ])('accepts the natural note "%s"', (note) => {
+    const state = act(createState(), { type: 'close_ticket', note });
+    expect(evaluate(state).criteria.find((criterion) => criterion.id === 'note')?.passed).toBe(true);
+  });
+
+  it.each([
+    'thay PSU1 và khay 5',
+    'thay PSU2 và khay 3',
+    'thay nguồn khoang 1 và ổ khay 5',
+    'thay nguồn 20 và ổ số 5',
+    'thay nguồn 2 và ổ 1.2 TB',
+    'thay ổ khay 5',
+  ])('rejects the note "%s"', (note) => {
+    const state = act(createState(), { type: 'close_ticket', note });
+    expect(evaluate(state).criteria.find((criterion) => criterion.id === 'note')?.passed).toBe(false);
+  });
+
   it('allows closing early and rejects all later actions', () => {
     let state = act(createState(), { type: 'close_ticket', note: 'PSU2 khay 5' });
     expect(isClosed(state)).toBe(true);

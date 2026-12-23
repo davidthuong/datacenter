@@ -551,8 +551,9 @@ export function runCommand(state: State, line: string): CommandResult {
 
 function noteMatches(note: string): boolean {
   const normalized = note.normalize('NFC').toLocaleLowerCase();
-  const psu = /(?:^|[^\p{L}\p{N}])psu\s*2(?![\p{L}\p{N}])/u.test(normalized);
-  const bay = /(?:^|[^\p{L}\p{N}])(?:khay|ổ|bay|slot|s)\s*5(?![\p{L}\p{N}])/u.test(normalized);
+  // Learners write "PSU2", "nguồn 2", "khoang số 2", "khay số 5", "ổ đĩa 5"…; closing is final, so accept them all.
+  const psu = /(?:^|[^\p{L}\p{N}])(?:psu|nguồn|khoang|power supply)\s*(?:ở\s*)?(?:khoang\s*)?(?:số\s*)?#?\s*2(?![\p{L}\p{N}]|[.,]\d)/u.test(normalized);
+  const bay = /(?:^|[^\p{L}\p{N}])(?:khay|ổ(?:\s*(?:đĩa|cứng))?|bay|slot|khoang|drive|disk|s)\s*(?:ở\s*)?(?:(?:khay|khoang)\s*)?(?:số\s*)?#?\s*5(?![\p{L}\p{N}]|[.,]\d)/u.test(normalized);
   return psu && bay;
 }
 
