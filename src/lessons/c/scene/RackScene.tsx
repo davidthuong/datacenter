@@ -36,6 +36,25 @@ import {
   PDU_TOP_SCREW_Y,
   type CablingEndpoint,
 } from './cabling';
+import {
+  FIRST_PERSON_FOV,
+  FIRST_PERSON_MAX_EYE_Y,
+  FIRST_PERSON_MIN_EYE_Y,
+  ORBIT_FOV,
+  carryPlaneDistance,
+  clampFirstPersonPosition,
+  createFirstPersonState,
+  defaultCollisionBoxes,
+  firstPersonPreset,
+  isFirstPersonEditableTarget,
+  lookFirstPerson,
+  moveFirstPerson,
+  stepFirstPerson,
+  type FirstPersonBox,
+  type FirstPersonMode,
+  type FirstPersonPreset,
+  type FirstPersonState,
+} from './first-person';
 
 type SelectedEndpoint = { id: string; label: string } | null;
 type ConnectedFocus = { cableId: string; label: string } | null;
@@ -134,7 +153,7 @@ const SERVER_OUT_Z = 20;
 const SLIDE_TRAVEL_PIXELS = 120;
 
 const GUIDE_SECTIONS = [
-  ['Xoay, zoom, đổi góc nhìn', 'Kéo trên nền để xoay. Lăn chuột hoặc chụm hai ngón để zoom. Các nút Trước, Sau, Bên, Cận cảnh, Toàn rack đổi góc nhìn. PDU A, PDU B, SW-MGMT, SW-CORE, Server sau nhìn thẳng vào từng thiết bị; dùng các nút mũi tên để di khung nhìn.'],
+  ['Hai góc nhìn và di chuyển', 'Góc nhìn xoay dùng kéo nền, lăn chuột hoặc chụm hai ngón để xoay và zoom. Góc nhìn đứng dùng kéo chỗ trống để nhìn quanh, W A S D để đi, lăn chuột hoặc chụm hai ngón để tiến lùi; mũi tên trái/phải bước ngang, mũi tên lên/xuống đứng lên hoặc ngồi xuống. Nút Góc nhìn đứng/Góc nhìn xoay đổi chế độ, lựa chọn được nhớ riêng.'],
   ['Cage nut', 'Chọn "Cage nut" rồi chạm vào lỗ vuông trên trụ (có cả trụ trước và trụ sau). Gắn nhầm thì chọn "Tháo" và chạm vào cage nut. Cage nut đang có vít thì tháo ray hoặc vít tai trước.'],
   ['Ray', 'Chọn "Ray trái" hoặc "Ray phải" rồi chạm vào vị trí U bên đó. Cage nut phải có sẵn ở các lỗ ghi trong tờ hướng dẫn ray của phiếu. Muốn gỡ ray: chọn "Tháo" và chạm vào ray; chỉ gỡ được khi server không nằm trên ray.'],
   ['Nâng, đặt và đẩy server', 'Bấm "Gọi đồng nghiệp". Kéo server từ xe đẩy hoặc giá thả lên hai ray, rồi kéo server về phía trong rack để đẩy vào. Chọn "Tua vít" và chạm vào từng tai ở mặt trước để vặn.'],
@@ -1518,6 +1537,23 @@ function cameraFromOrbit(camera: THREE.PerspectiveCamera, orbit: OrbitState): vo
   camera.lookAt(orbit.targetX, orbit.targetY, orbit.targetZ);
 }
 
+function cameraFromFirstPerson(camera: THREE.PerspectiveCamera, state: FirstPersonState): void {
+  const horizontal = { x: -Math.sin(state.yaw), z: -Math.cos(state.yaw) };
+  const cosPitch = Math.cos(state.pitch);
+  camera.position.set(state.x, state.eyeY, state.z);
+  camera.lookAt(
+    state.x + horizontal.x * cosPitch,
+    state.eyeY - Math.sin(state.pitch),
+    state.z + horizontal.z * cosPitch,
+  );
+}
+
+function fogForFirstPerson(scene: THREE.Scene): void {
+  if (!(scene.fog instanceof THREE.Fog)) return;
+  scene.fog.near = 70;
+  scene.fog.far = 210;
+}
+
 type FocusView = 'pdu-a' | 'pdu-b' | 'sw-mgmt' | 'sw-core' | 'server-rear' | 'fs01-rear' | 'db01-rear';
 
 function focusDeviceId(view: FocusView): string {
@@ -1617,6 +1653,14 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
   const fitCameraRef = useRef<(theta: number, phi: number, targetY?: number, preserveOrbit?: boolean) => void>(() => undefined);
   const focusCameraRef = useRef<(view: FocusView) => void>(() => undefined);
   const orbitRef = useRef<OrbitState>({ theta: 0.58, phi: 1.28, radius: 92, targetX: 0, targetY: RACK_CENTER_Y, targetZ: 0, fitShift: 0, active: false, x: 0, y: 0 });
+  const firstPersonRef = useRef<FirstPersonState>(createFirstPersonState());
+  const firstPersonModeRef = useRef<FirstPersonMode>(typeof window !== 'undefined' && (() => {
+    try { return window.localStorage.getItem('rack3d-view-mode') === 'standing'; } catch { return false; }
+  })() ? 'standing' : 'orbit');
+  const [firstPersonMode, setFirstPersonMode] = useState<FirstPersonMode>(firstPersonModeRef.current);
+  const heldKeysRef = useRef(new Set<string>());
+  const movementFrameRef = useRef<number | null>(null);
+  const movementLastTimeRef = useRef<number | null>(null);
   const dragRef = useRef<DragState>(null);
   const toolRef = useRef<RackTool | null>(null);
   const [railDeviceChoice, setRailDeviceChoice] = useState<MovableDeviceId>('srv-app02');
@@ -1657,6 +1701,10 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
   useEffect(() => { crashCartRef.current = onOpenCrashCart; }, [onOpenCrashCart]);
   useEffect(() => { toolRef.current = tool; }, [tool]);
   useEffect(() => { railDeviceChoiceRef.current = railDeviceChoice; }, [railDeviceChoice]);
+  useEffect(() => {
+    firstPersonModeRef.current = firstPersonMode;
+    try { window.localStorage.setItem('rack3d-view-mode', firstPersonMode); } catch { /* storage is optional */ }
+  }, [firstPersonMode]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -1689,8 +1737,38 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     sceneData.scene.add(rim);
 
     const render = () => renderer.render(sceneData.scene, camera);
+    const collisionBoxes = (): FirstPersonBox[] => {
+      const boxes = defaultCollisionBoxes({ includeCart: true, includeShelf: Boolean(sceneData.scene.userData.stagingShelfVisible) });
+      const cart = boxes.find((box) => box.id === 'cart');
+      if (cart) { cart.x = CART_POSITION.x; cart.z = CART_POSITION.z; }
+      const shelf = boxes.find((box) => box.id === 'staging-shelf');
+      if (shelf) { shelf.x = STAGING_SHELF.x; shelf.z = STAGING_SHELF.z; }
+      const state = stateRef.current;
+      for (const deviceId of MOVABLE_DEVICE_IDS) {
+        const mount = mountOf(state, deviceId);
+        // What is in the learner's hands moves with them; only a device left out on its rails is in the way.
+        if (mount.position !== 'rails-out') continue;
+        const group = deviceId === 'srv-app02' ? sceneData.server : sceneData.movableDevices.get(deviceId);
+        if (!group) continue;
+        // Where it ends up, not where the slide animation currently has it, with room to stand clear.
+        boxes.push({ id: deviceId, x: group.position.x, z: SERVER_OUT_Z, width: 20.5, depth: SERVER_DEPTH + 8 });
+      }
+      return boxes;
+    };
     let lastFittedRadius = 0;
     const fitCamera = (theta: number, phi: number, targetY = RACK_CENTER_Y, preserveOrbit = false) => {
+      if (firstPersonModeRef.current === 'standing') {
+        camera.fov = FIRST_PERSON_FOV;
+        camera.updateProjectionMatrix();
+        const position = clampFirstPersonPosition(firstPersonRef.current.x, firstPersonRef.current.z, collisionBoxes());
+        firstPersonRef.current = { ...firstPersonRef.current, ...position };
+        fogForFirstPerson(sceneData.scene);
+        cameraFromFirstPerson(camera, firstPersonRef.current);
+        sceneData.scene.userData.cameraZ = camera.position.z;
+        return;
+      }
+      camera.fov = ORBIT_FOV;
+      camera.updateProjectionMatrix();
       const previousOrbit = { ...orbitRef.current };
       const currentState = stateRef.current;
       const includeCart = currentState.serverPosition === 'cart';
@@ -1768,13 +1846,25 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       cameraFromOrbit(camera, orbit);
     };
     const updateCamera = () => {
-      fogForOrbit(sceneData.scene, orbitRef.current.radius);
-      cameraFromOrbit(camera, orbitRef.current);
+      if (firstPersonModeRef.current === 'standing') {
+        camera.fov = FIRST_PERSON_FOV;
+        camera.updateProjectionMatrix();
+        const position = clampFirstPersonPosition(firstPersonRef.current.x, firstPersonRef.current.z, collisionBoxes());
+        firstPersonRef.current = { ...firstPersonRef.current, ...position };
+        fogForFirstPerson(sceneData.scene);
+        cameraFromFirstPerson(camera, firstPersonRef.current);
+      } else {
+        camera.fov = ORBIT_FOV;
+        camera.updateProjectionMatrix();
+        fogForOrbit(sceneData.scene, orbitRef.current.radius);
+        cameraFromOrbit(camera, orbitRef.current);
+      }
       sceneData.scene.userData.cameraZ = camera.position.z;
       updateCablingScene(sceneData, stateRef.current);
       render();
     };
     const focusCamera = (view: FocusView) => {
+      if (firstPersonModeRef.current === 'standing') return;
       const width = host.clientWidth || 640;
       const height = host.clientHeight || 520;
       const aspect = width / Math.max(height, 1);
@@ -1858,8 +1948,17 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       pointer.x = ((point.x - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((point.y - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
-      verticalPlane.constant = camera.position.z > 0 ? -SERVER_OUT_Z : SERVER_OUT_Z;
-      verticalPlane.normal.set(0, 0, camera.position.z > 0 ? 1 : -1);
+      if (firstPersonModeRef.current === 'standing') {
+        const horizontal = new THREE.Vector3();
+        camera.getWorldDirection(horizontal).setY(0);
+        if (horizontal.lengthSq() < 0.01) horizontal.set(0, 0, -1);
+        horizontal.normalize();
+        verticalPlane.normal.copy(horizontal);
+        verticalPlane.constant = -(horizontal.dot(camera.position) + carryPlaneDistance(camera.position, horizontal, SERVER_OUT_Z));
+      } else {
+        verticalPlane.constant = camera.position.z > 0 ? -SERVER_OUT_Z : SERVER_OUT_Z;
+        verticalPlane.normal.set(0, 0, camera.position.z > 0 ? 1 : -1);
+      }
       const intersection = new THREE.Vector3();
       raycaster.ray.intersectPlane(verticalPlane, intersection);
       return intersection;
@@ -1875,9 +1974,13 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       const axisLengthSquared = axisX * axisX + axisY * axisY;
       const deltaX = point.x - drag.startPointer.x;
       const deltaY = point.y - drag.startPointer.y;
-      const projectedDelta = axisLengthSquared > 0 ? (deltaX * axisX + deltaY * axisY) / Math.sqrt(axisLengthSquared) : 0;
-      // Seen head-on the slide axis is only a few pixels long, so full travel needs at least a deliberate hand movement.
-      const travelPixels = Math.max(Math.sqrt(axisLengthSquared), SLIDE_TRAVEL_PIXELS);
+      const axisLength = Math.sqrt(axisLengthSquared);
+      // At eye level, looking straight at the rack makes the depth axis nearly invisible.
+      // Use vertical drag there: down pulls the server out, up pushes it in.
+      const projectedDelta = firstPersonModeRef.current === 'standing' && axisLength < 18
+        ? deltaY
+        : axisLength > 0 ? (deltaX * axisX + deltaY * axisY) / axisLength : 0;
+      const travelPixels = Math.max(axisLength, SLIDE_TRAVEL_PIXELS);
       return THREE.MathUtils.clamp(drag.startZ + (projectedDelta / travelPixels) * SERVER_OUT_Z, 0, SERVER_OUT_Z);
     };
     const hitEndpoint = (point: PointerPoint): string | null => {
@@ -2065,9 +2168,17 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       if (pointerMapRef.current.size >= 2) {
         const points = [...pointerMapRef.current.values()];
         const distance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
-        if (!pinchRef.current) pinchRef.current = { distance, radius: orbitRef.current.radius };
+        if (!pinchRef.current) {
+          pinchRef.current = { distance, radius: firstPersonModeRef.current === 'standing' ? firstPersonRef.current.z : orbitRef.current.radius };
+        }
         const pinch = pinchRef.current;
-        orbitRef.current.radius = THREE.MathUtils.clamp(pinch.radius * (pinch.distance / Math.max(distance, 1)), 24, MAX_ORBIT_RADIUS);
+        if (firstPersonModeRef.current === 'standing') {
+          const delta = distance - pinch.distance;
+          firstPersonRef.current = stepFirstPerson(firstPersonRef.current, delta * 0.045, collisionBoxes());
+          pinch.distance = distance;
+        } else {
+          orbitRef.current.radius = THREE.MathUtils.clamp(pinch.radius * (pinch.distance / Math.max(distance, 1)), 24, MAX_ORBIT_RADIUS);
+        }
         updateCamera();
         return;
       }
@@ -2130,12 +2241,18 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
         return;
       }
       if (orbitRef.current.active) {
-        const orbit = orbitRef.current;
-        orbit.theta -= (event.clientX - orbit.x) * 0.008;
-        if (orbit.targetZ !== 0) orbit.targetZ = RACK_FRONT_Z * Math.cos(orbit.theta);
-        orbit.phi = THREE.MathUtils.clamp(orbit.phi + (event.clientY - orbit.y) * 0.006, 0.78, 1.48);
-        orbit.x = event.clientX;
-        orbit.y = event.clientY;
+        if (firstPersonModeRef.current === 'standing') {
+          firstPersonRef.current = lookFirstPerson(firstPersonRef.current, event.clientX - orbitRef.current.x, event.clientY - orbitRef.current.y);
+          orbitRef.current.x = event.clientX;
+          orbitRef.current.y = event.clientY;
+        } else {
+          const orbit = orbitRef.current;
+          orbit.theta -= (event.clientX - orbit.x) * 0.008;
+          if (orbit.targetZ !== 0) orbit.targetZ = RACK_FRONT_Z * Math.cos(orbit.theta);
+          orbit.phi = THREE.MathUtils.clamp(orbit.phi + (event.clientY - orbit.y) * 0.006, 0.78, 1.48);
+          orbit.x = event.clientX;
+          orbit.y = event.clientY;
+        }
         updateCamera();
         return;
       }
@@ -2340,26 +2457,85 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     };
     const wheel = (event: WheelEvent) => {
       event.preventDefault();
-      orbitRef.current.radius = THREE.MathUtils.clamp(orbitRef.current.radius + event.deltaY * 0.045, 24, MAX_ORBIT_RADIUS);
+      if (firstPersonModeRef.current === 'standing') {
+        firstPersonRef.current = stepFirstPerson(firstPersonRef.current, -event.deltaY * 0.055, collisionBoxes());
+      } else {
+        orbitRef.current.radius = THREE.MathUtils.clamp(orbitRef.current.radius + event.deltaY * 0.045, 24, MAX_ORBIT_RADIUS);
+      }
       updateCamera();
+    };
+    const movementKey = (key: string): string | null => {
+      const normalized = key.toLowerCase();
+      return normalized === 'w' || normalized === 'arrowup' ? 'forward'
+        : normalized === 's' || normalized === 'arrowdown' ? 'back'
+          : normalized === 'a' || normalized === 'arrowleft' ? 'left'
+            : normalized === 'd' || normalized === 'arrowright' ? 'right' : null;
+    };
+    const stopMovement = () => {
+      heldKeysRef.current.clear();
+      if (movementFrameRef.current !== null) cancelAnimationFrame(movementFrameRef.current);
+      movementFrameRef.current = null;
+      movementLastTimeRef.current = null;
+    };
+    const movementFrame = (now: number) => {
+      if (firstPersonModeRef.current !== 'standing' || heldKeysRef.current.size === 0) {
+        movementFrameRef.current = null;
+        movementLastTimeRef.current = null;
+        return;
+      }
+      const previous = movementLastTimeRef.current ?? now;
+      const deltaSeconds = Math.min(0.08, Math.max(0, (now - previous) / 1000));
+      movementLastTimeRef.current = now;
+      const input = {
+        forward: (heldKeysRef.current.has('w') ? 1 : 0) + (heldKeysRef.current.has('s') ? -1 : 0),
+        strafe: (heldKeysRef.current.has('d') ? 1 : 0) + (heldKeysRef.current.has('a') ? -1 : 0),
+      };
+      firstPersonRef.current = moveFirstPerson(firstPersonRef.current, input, deltaSeconds, collisionBoxes());
+      updateCamera();
+      movementFrameRef.current = requestAnimationFrame(movementFrame);
+    };
+    const startMovement = () => {
+      if (movementFrameRef.current === null) {
+        movementLastTimeRef.current = null;
+        movementFrameRef.current = requestAnimationFrame(movementFrame);
+      }
     };
     const onResize = () => resize();
     const hostResizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onResize);
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      if (guideOpenRef.current) { setGuideOpen(false); return; }
-      if (cableDragRef.current) {
-        cableDragRef.current = null;
-        dragRef.current = null;
-        setCableInHand(null);
-        setHoverEndpoint(null);
-        hoverEndpointRef.current = null;
-        onClearEndpointSelection();
-        render();
+      if (event.key === 'Escape') {
+        if (guideOpenRef.current) { setGuideOpen(false); return; }
+        if (cableDragRef.current) {
+          cableDragRef.current = null;
+          dragRef.current = null;
+          setCableInHand(null);
+          setHoverEndpoint(null);
+          hoverEndpointRef.current = null;
+          onClearEndpointSelection();
+          render();
+          return;
+        }
+        escapeRef.current?.();
         return;
       }
-      escapeRef.current?.();
+      const direction = movementKey(event.key);
+      if (!direction || firstPersonModeRef.current !== 'standing') return;
+      const dialogOpen = guideOpenRef.current || Boolean(document.querySelector('[role="dialog"]'));
+      if (isFirstPersonEditableTarget(event.target, dialogOpen) || isFirstPersonEditableTarget(document.activeElement, dialogOpen)) return;
+      const rawKey = event.key.toLowerCase();
+      const key = rawKey === 'arrowup' ? 'w' : rawKey === 'arrowdown' ? 's' : rawKey === 'arrowleft' ? 'a' : rawKey === 'arrowright' ? 'd' : rawKey;
+      heldKeysRef.current.add(key);
+      event.preventDefault();
+      startMovement();
     };
+    const onKeyUp = (event: KeyboardEvent) => {
+      const rawKey = event.key.toLowerCase();
+      const key = rawKey === 'arrowup' ? 'w' : rawKey === 'arrowdown' ? 's' : rawKey === 'arrowleft' ? 'a' : rawKey === 'arrowright' ? 'd' : rawKey;
+      if (!heldKeysRef.current.has(key)) return;
+      heldKeysRef.current.delete(key);
+      if (heldKeysRef.current.size === 0) stopMovement();
+    };
+    const onWindowBlur = () => stopMovement();
     renderer.domElement.addEventListener('pointermove', move);
     renderer.domElement.addEventListener('pointerdown', down);
     renderer.domElement.addEventListener('pointerup', up);
@@ -2371,6 +2547,8 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     window.addEventListener('pointerup', windowUp);
     window.addEventListener('pointercancel', windowUp);
     window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onWindowBlur);
     updateCamera();
     resize();
 
@@ -2511,6 +2689,9 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       window.removeEventListener('pointerup', windowUp);
       window.removeEventListener('pointercancel', windowUp);
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onWindowBlur);
+      stopMovement();
       sceneData.scene.traverse((node) => {
         const mesh = node as THREE.Mesh;
         mesh.geometry?.dispose();
@@ -2559,10 +2740,11 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       return Math.abs(front.x) > 0.95 || Math.abs(front.y) > 0.95;
     });
     if (leftTheFrame || stripsLeft || previousShelfVisible !== Boolean(sceneData.scene.userData.stagingShelfVisible)) sceneData.scene.userData.needsFit = true;
-    if (sceneData.scene.userData.needsFit && !draggingServer && !sceneData.scene.userData.focusView) {
+    if (sceneData.scene.userData.needsFit && !draggingServer && !sceneData.scene.userData.focusView && firstPersonModeRef.current === 'orbit') {
       sceneData.scene.userData.needsFit = false;
       fitCameraRef.current(orbitRef.current.theta, orbitRef.current.phi, orbitRef.current.targetY - orbitRef.current.fitShift);
     }
+    if (firstPersonModeRef.current === 'standing') updateCameraRef.current();
     const to = sceneData.server.position.clone();
     if (draggingServer) {
       renderRef.current();
@@ -2605,9 +2787,21 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
   }, [hoverTarget]);
 
   const setCamera = (name: ViewName) => {
-    const orbit = orbitRef.current;
     // There is nothing to look at up close while a switch or PDU is out of the rack.
     if (FIXTURE_IDS.some((deviceId) => deviceId === name && fixtureOf(state, deviceId).position !== 'in')) name = 'rear';
+    if (firstPersonModeRef.current === 'standing') {
+      const sceneData = sceneDataRef.current;
+      if (sceneData?.scene.userData.focusView) {
+        applyFocusVisibility(sceneData, null);
+        reconcileScene(sceneData, state, toolRef.current);
+      }
+      firstPersonRef.current = firstPersonPreset(name as FirstPersonPreset, firstPersonRef.current, serverCenterY(14));
+      hoverTargetRef.current = null;
+      setHoverTarget(null);
+      updateCameraRef.current();
+      return;
+    }
+    const orbit = orbitRef.current;
     const focusViews: FocusView[] = ['pdu-a', 'pdu-b', 'sw-mgmt', 'sw-core', 'server-rear', 'fs01-rear', 'db01-rear'];
     if (focusViews.includes(name as FocusView)) {
       focusCameraRef.current(name as FocusView);
@@ -2623,7 +2817,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     }
     if (name === 'close') {
       // Work at arm's length from the face the learner is on: look at that face, not at the middle of a 28 in deep rack.
-      const rear = Math.cos(orbit.theta) < 0;
+      const rear = Boolean(cameraRef.current && cameraRef.current.position.z < 0);
       const aspect = hostRef.current ? hostRef.current.clientWidth / Math.max(hostRef.current.clientHeight, 1) : 1;
       orbit.theta = rear ? Math.PI - 0.18 : 0.18;
       // The overview may have been centred between the rack and the cart or shelf.
@@ -2642,6 +2836,18 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     setHoverTarget(null);
     updateCameraRef.current();
   };
+  const toggleFirstPersonMode = () => {
+    const next: FirstPersonMode = firstPersonModeRef.current === 'standing' ? 'orbit' : 'standing';
+    firstPersonModeRef.current = next;
+    const sceneData = sceneDataRef.current;
+    if (sceneData?.scene.userData.focusView) {
+      applyFocusVisibility(sceneData, null);
+      reconcileScene(sceneData, state, toolRef.current);
+    }
+    setFirstPersonMode(next);
+    if (next === 'orbit') fitCameraRef.current(orbitRef.current.theta, orbitRef.current.phi, orbitRef.current.targetY - orbitRef.current.fitShift, true);
+    updateCameraRef.current();
+  };
   const beginToolPointerDrag = (next: RackTool, pointerId: number, event: { clientX: number; clientY: number }) => {
     pendingToolDragRef.current = { tool: next, pointerId, moved: false, start: { x: event.clientX, y: event.clientY } };
   };
@@ -2651,6 +2857,14 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
   };
   const panFocus = (axis: 'x' | 'y', delta: number) => {
     const sceneData = sceneDataRef.current;
+    if (firstPersonModeRef.current === 'standing') {
+      const current = firstPersonRef.current;
+      firstPersonRef.current = axis === 'y'
+        ? { ...current, eyeY: THREE.MathUtils.clamp(current.eyeY + delta * 4, FIRST_PERSON_MIN_EYE_Y, FIRST_PERSON_MAX_EYE_Y) }
+        : moveFirstPerson(current, { strafe: delta / 18 }, 1, defaultCollisionBoxes({ includeCart: true, includeShelf: Boolean(sceneData?.scene.userData.stagingShelfVisible) }), 18);
+      updateCameraRef.current();
+      return;
+    }
     const focus = sceneData?.scene.userData.focusView as FocusView | null | undefined;
     if (axis === 'y') {
       if (focus === 'pdu-a' || focus === 'pdu-b') orbitRef.current.targetY = THREE.MathUtils.clamp(orbitRef.current.targetY + delta, PDU_FIRST_OUTLET_Y, PDU_TITLE_Y);
@@ -2658,7 +2872,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     } else {
       const limit = focus === 'server-rear' ? 7 : 6.4;
       // Behind the rack, screen-right is world -x.
-      const screenDelta = Math.cos(orbitRef.current.theta) < 0 ? -delta : delta;
+      const screenDelta = Boolean(cameraRef.current && cameraRef.current.position.z < 0) ? -delta : delta;
       orbitRef.current.targetX = THREE.MathUtils.clamp(orbitRef.current.targetX + screenDelta, -limit, limit);
     }
     updateCameraRef.current();
@@ -2704,6 +2918,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
         {railCandidates.length > 1 && (tool === 'rail-left' || tool === 'rail-right') ? <label className="rack-device-selector">Thiết bị<select value={railCandidates.includes(railDeviceChoice) ? railDeviceChoice : railCandidates[0]} onChange={(event) => { const deviceId = event.target.value as MovableDeviceId; railDeviceChoiceRef.current = deviceId; setRailDeviceChoice(deviceId); }}>{railCandidates.map((deviceId) => <option key={deviceId} value={deviceId}>{DEVICE_NAMES[deviceId]}</option>)}</select></label> : null}
       </div>
       <div className="rack-camera-controls" aria-label="Điều khiển camera">
+        <button type="button" className="rack-view-toggle" aria-pressed={firstPersonMode === 'standing'} onClick={toggleFirstPersonMode}>{firstPersonMode === 'standing' ? 'Góc nhìn xoay' : 'Góc nhìn đứng'}</button>
         <button type="button" className="rack-guide-trigger" onClick={() => setGuideOpen(true)}>Hướng dẫn thao tác</button>
         <button type="button" onClick={() => setCamera('front')}>Trước</button><button type="button" onClick={() => setCamera('rear')}>Sau</button><button type="button" onClick={() => setCamera('side')}>Bên</button><button type="button" onClick={() => setCamera('close')}>Cận cảnh</button><button type="button" onClick={() => setCamera('rack')}>Toàn rack</button><button type="button" onClick={() => setCamera('pdu-a')}>PDU A</button><button type="button" onClick={() => setCamera('pdu-b')}>PDU B</button><button type="button" onClick={() => setCamera('sw-mgmt')}>SW-MGMT</button><button type="button" onClick={() => setCamera('sw-core')}>SW-CORE</button><button type="button" onClick={() => setCamera('server-rear')}>Server sau</button><button type="button" onClick={() => setCamera('fs01-rear')}>FS01 sau</button><button type="button" onClick={() => setCamera('db01-rear')}>DB01 sau</button><button type="button" onClick={() => panFocus('x', -2)} aria-label="Sang trái">←</button><button type="button" onClick={() => panFocus('x', 2)} aria-label="Sang phải">→</button><button type="button" onClick={() => panFocus('y', 2)} aria-label="Nâng góc nhìn">↑</button><button type="button" onClick={() => panFocus('y', -2)} aria-label="Hạ góc nhìn">↓</button>
       </div>
@@ -2737,7 +2952,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
         <button className="rack-return-cart button button-quiet" type="button" onClick={() => onAction({ type: 'shelve_fixture', deviceId: heldFixtureId })}>Đặt {heldFixtureName} lên giá</button>
       </div> : null}
     </div>
-    <div className="rack-stage-hint">Chạm dụng cụ rồi chạm đích, hoặc kéo trực tiếp. Kéo nền để xoay · bánh xe / hai ngón để zoom.</div>
+    <div className="rack-stage-hint">Chạm dụng cụ rồi chạm đích, hoặc kéo trực tiếp. {firstPersonMode === 'standing' ? 'Kéo chỗ trống để nhìn quanh · W A S D để đi · bánh xe / hai ngón để tiến lùi.' : 'Kéo nền để xoay · bánh xe / hai ngón để zoom.'}</div>
     <div className="rack-scene-footer"><span>Server nặng 24 kg.</span><button className="button button-small button-quiet" type="button" onClick={onShowTicket}>Xem phiếu</button></div>
     {guideOpen ? <div className="modal-backdrop rack-guide-backdrop" role="presentation"><section className="guide-dialog" role="dialog" aria-modal="true" aria-labelledby="rack-guide-title">
       <div className="guide-dialog-head"><div><span className="eyebrow">THAO TÁC RACK 3D</span><h2 id="rack-guide-title">Hướng dẫn thao tác</h2></div><button ref={guideCloseRef} className="button button-quiet" type="button" onClick={() => setGuideOpen(false)}>Đóng</button></div>

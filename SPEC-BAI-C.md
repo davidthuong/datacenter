@@ -163,6 +163,14 @@ Giao diện: "Trước", "Sau", "Bên", "Toàn rack" thấy trọn rack; "Cận 
 
 Hai PDU chạy gần hết chiều cao 42U, mỗi thanh **24 ổ** đánh số 1–24 từ dưới lên. Ổ 1–12 giữ nguyên vị trí cũ (bước ổ 2,85 in), ổ 13–24 nối tiếp lên trên. Phiếu vẫn là ổ 7; bản lưu cũ mở lại đúng như trước. Ổ 13–24 dùng được như ổ 1–12 (cắm, rút, đổi trạng thái nguồn). PDU tháo ra đặt đứng trên sàn cạnh giá, không đè giá, rack, xe đẩy hay đồng nghiệp.
 
+#### Hai góc nhìn (bổ sung 24/12/2026)
+
+Khung 3D có hai góc nhìn, chuyển bằng nút "Góc nhìn đứng" / "Góc nhìn xoay". Mặc định là góc xoay (như cũ); lựa chọn được nhớ riêng, không nằm trong tiến độ bài.
+
+**Góc nhìn đứng** (góc nhìn thứ nhất): người học đứng trên sàn trước rack, tầm mắt người thật, ngồi thấp được tới các U dưới và nhón được. Kéo chỗ trống để nhìn quanh; phím W A S D để đi, lăn chuột hoặc chụm hai ngón để tiến lùi; nút mũi tên để bước ngang, đứng lên, ngồi xuống. Các nút "Trước", "Sau", tên thiết bị đưa người học tới đứng trước chỗ đó mà không giấu thiết bị khác. Không đi xuyên rack, xe đẩy, giá. Mọi thao tác của góc xoay (dụng cụ, kéo server, trượt ray, cắm dây, tháo thiết bị) làm được ở góc đứng, ở mặt trước lẫn mặt sau. Chuyển góc khi đang cầm server, thiết bị hay dây không làm mất.
+
+**Tay:** ở góc đứng thấy hai bàn tay của mình (có cẳng tay, ngón), cầm đúng dụng cụ hoặc đầu dây đang chọn, đỡ hai bên thiết bị đang bê. Tay không che chỗ đang trỏ và không chặn thao tác bấm.
+
 #### Khu thao tác toàn màn hình (bổ sung 23/12/2026)
 
 Vào bài C, khu 3D chiếm trọn cửa sổ (rộng hết, cao 100dvh) theo mặc định, làm bằng CSS, không dùng Fullscreen API. Có nút thu nhỏ để về bố cục trang, và nút mở lại toàn màn hình; lựa chọn được nhớ. Dụng cụ và góc nhìn gọn lại để khung 3D chiếm ít nhất 70% chiều cao ở 1366×768 và 55% ở 390×844. Mọi thứ khác vẫn dùng được khi đang toàn màn hình: phiếu (kèm ghi chú và "Đóng ticket"), gợi ý, về danh sách bài, làm lại, nhãn dây, danh sách cổng, màn hình BMC, terminal. Chúng nằm trong ngăn kéo mở đóng được; ẩn đi không được làm mất chữ đang gõ hay lịch sử terminal. "Xem phiếu" mở ngăn phiếu. Mở màn hình BMC từ 3D thì ngăn BMC hiện ra.
