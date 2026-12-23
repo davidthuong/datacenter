@@ -27,7 +27,7 @@ Mở địa chỉ Vite hiển thị trong terminal.
 | B | Web nội bộ báo lỗi: tìm nguyên nhân trên server Linux, xử lý, không để tái diễn | `#/bai/b` |
 | C | Lắp server mới vào rack 42U: cage nut, ray, nguồn, cáp, BMC, IP, nhãn | `#/bai/c` |
 | D | Lắp một đợt bốn server (4U, 2U, 1U, 1U) vào rack đang chạy: chọn máy, ray, nguồn, 16 dây, ping, nhãn | `#/bai/d` |
-| E | Bảo trì nóng SRV-DB01: thay PSU2 và ổ khay 5, rebuild RAID 5, đóng ticket | `#/bai/e` |
+| E | Bảo trì nóng: tìm và thay nguồn, ổ đĩa hỏng khi server đang chạy, chờ RAID 5 rebuild, đóng ticket | `#/bai/e` |
 
 Mỗi bài có tiến độ riêng (lưu trong `localStorage`), gợi ý ba mức chỉ hiện khi bấm, và màn kết quả chấm theo tiêu chí. Nút **Làm lại** xóa tiến độ của bài đang mở.
 
@@ -51,9 +51,9 @@ Mỗi bài có tiến độ riêng (lưu trong `localStorage`), gợi ý ba mứ
 
 ## Bài E: bảo trì nóng
 
-- Nhìn mặt sau để rút dây, gạt lẫy rồi kéo PSU2; nhìn mặt trước để mở tay kéo và rút đúng ổ khay 5.
-- Linh kiện chỉ được cầm một món. Bàn linh kiện và khay hỏng là nơi đặt xuống; các nút trên cảnh giải thích khi thao tác chưa hợp lệ.
-- Gõ `bmc psu`, `raidctl pd list` hoặc `raidctl pd show 5` trước lần rút đầu tiên. Dùng `wait 15` hoặc nút **Chờ 15 phút** để rebuild tiến theo thời gian mô phỏng.
+- Cảnh 3D riêng: mặt trước (khay ổ), mặt sau (hai nguồn và dây), bàn linh kiện và khay linh kiện hỏng. Bấm vào linh kiện để thao tác; kéo nền để xoay, lăn hoặc chụm để zoom.
+- Tay chỉ cầm một món. Muốn đặt xuống thì bấm vào bàn hoặc khay hỏng.
+- Xem trạng thái trên terminal trước khi rút bất cứ thứ gì. Rebuild chỉ tiến khi bạn chờ (`wait 15` hoặc nút **Chờ 15 phút**).
 - Đây là bản giản lược: controller, firmware, BMC và server thật có hành vi khác nhau theo hãng; terminal cũng chỉ mô phỏng perccli/storcli/ssacli/ipmitool.
 
 ## Kiểm thử

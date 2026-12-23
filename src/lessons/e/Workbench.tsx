@@ -11,7 +11,7 @@ function TicketForm({ state, ticket, dispatch }: { state: State; ticket: LessonT
   const [note, setNote] = useState(state.ticket.note);
   return <TicketPanel ticket={ticket}>
     <form className="ticket-form" onSubmit={(event) => { event.preventDefault(); dispatch({ type: 'close_ticket', note }); }}>
-      <label htmlFor="lesson-e-notes">Ghi chú xử lý<textarea id="lesson-e-notes" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Nêu PSU2 và khay 5" rows={4} /></label>
+      <label htmlFor="lesson-e-notes">Ghi chú xử lý<textarea id="lesson-e-notes" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Nêu linh kiện đã thay: nguồn ở khoang nào, ổ ở khay số mấy" rows={4} /></label>
       <button className="button button-primary" type="submit">Đóng ticket <span aria-hidden="true">↗</span></button>
     </form>
   </TicketPanel>;
@@ -20,7 +20,7 @@ function TicketForm({ state, ticket, dispatch }: { state: State; ticket: LessonT
 export default function LessonEWorkbench({ state, feedback, ticket, dispatch, command, notify, onRequestReset, fullscreen = false, onToggleFullscreen, onBackToLessons, hintContent }: LessonWorkbenchProps<State, Action>) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('ticket');
-  const shellTicket = ticket ?? { id: 'INC-2026-0217', title: 'SRV-DB01 mất dự phòng nguồn và array degraded', description: 'Thay PSU2 và ổ ở khay 5 khi máy vẫn chạy, rồi đóng phiếu.', meta: [] };
+  const shellTicket = ticket ?? { id: 'INC-2026-0217', title: 'SRV-DB01 mất dự phòng nguồn và array degraded', description: 'Thay linh kiện hỏng khi máy vẫn chạy, rồi đóng phiếu.', meta: [] };
   const openDrawer = (tab: DrawerTab) => { setDrawerTab(tab); setDrawerOpen(true); };
   const panel = (tab: DrawerTab, content: React.ReactNode) => <section className={`c-drawer-panel ${drawerTab === tab ? 'is-active' : ''}`}>{content}</section>;
   const drawer = <aside className={`c-drawer ${drawerOpen ? 'is-open' : ''}`} aria-label="Bảng thao tác bổ sung">
