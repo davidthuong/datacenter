@@ -302,6 +302,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .is-fullscreen .c-drawer-panel.is-active { display: block; }
 .is-fullscreen .c-drawer-panel .ticket-panel, .is-fullscreen .c-drawer-panel .labels-panel, .is-fullscreen .c-drawer-panel .terminal-panel, .is-fullscreen .c-drawer-panel .accessible-cabling-list { margin: 0; border: 0; box-shadow: none; }
 .is-fullscreen .c-drawer-panel .c-secondary-grid, .is-fullscreen .c-drawer-panel .c-terminal-grid { margin: 0; }
+.is-fullscreen .c-drawer-panel .c-secondary-grid { grid-template-columns: minmax(0, 1fr); }
 .is-fullscreen .c-drawer-panel .crash-cart-panel:not([hidden]) { position: static; width: auto; max-height: none; margin: 0; box-shadow: none; }
 .is-fullscreen .c-drawer-panel .terminal-panel .xterm-host { min-height: 230px; }
 .is-fullscreen .c-drawer-panel .device-groups { grid-template-columns: 1fr; padding: 8px 10px 0; }

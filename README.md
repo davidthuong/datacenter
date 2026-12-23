@@ -26,6 +26,7 @@ Mở địa chỉ Vite hiển thị trong terminal.
 | A | Ổ cứng hỏng trong RAID 5: thay ổ, theo dõi rebuild, đóng ticket | `#/bai/a` |
 | B | Web nội bộ báo lỗi: tìm nguyên nhân trên server Linux, xử lý, không để tái diễn | `#/bai/b` |
 | C | Lắp server mới vào rack 42U: cage nut, ray, nguồn, cáp, BMC, IP, nhãn | `#/bai/c` |
+| D | Lắp một đợt bốn server (4U, 2U, 1U, 1U) vào rack đang chạy: chọn máy, ray, nguồn, 16 dây, ping, nhãn | `#/bai/d` |
 
 Mỗi bài có tiến độ riêng (lưu trong `localStorage`), gợi ý ba mức chỉ hiện khi bấm, và màn kết quả chấm theo tiêu chí. Nút **Làm lại** xóa tiến độ của bài đang mở.
 
@@ -39,6 +40,13 @@ Mỗi bài có tiến độ riêng (lưu trong `localStorage`), gợi ý ba mứ
 - **Góc nhìn đứng** (góc nhìn thứ nhất): đứng trước rack ở tầm mắt người thật, kéo để nhìn quanh, W A S D để đi, nút mũi tên để bước ngang, đứng lên hoặc ngồi xuống. Nhìn thấy hai bàn tay của mình và dụng cụ đang cầm.
 - Server thuộc các dòng máy hư cấu Nebula, có khay ổ, đèn, tay cầm, nguồn và cổng mặt sau.
 - Tháo được mọi thiết bị trong rack: server, UPS, switch, PDU. Nút **Hướng dẫn thao tác** giải thích từng bước.
+
+## Bài D: lắp nhiều server một đợt
+
+- Bốn máy mới nằm trên bốn bàn quanh rack. Chọn máy trong ô **Đang lắp** trước khi gắn ray.
+- Máy cao khác nhau: ray bắt ở U dưới cùng, tai bắt ở U trên cùng của máy.
+- Được làm dở nhiều máy cùng lúc, nhưng tay chỉ cầm một thiết bị. Máy nặng trên 18 kg cần gọi đồng nghiệp.
+- Đạt khi cả bốn máy đúng vị trí, đủ dây đúng cổng, ping thông cả tám địa chỉ, đủ nhãn và không có sự cố.
 
 ## Kiểm thử
 

@@ -1,4 +1,5 @@
 import { PDU_OUTLET_COUNT, PDU_OUTLET_PITCH } from '../types';
+import { newServerIds, newServers } from '../../d/scenario';
 
 export { PDU_OUTLET_COUNT, PDU_OUTLET_PITCH } from '../types';
 
@@ -72,13 +73,13 @@ const endpoint = (
   mountU?: number,
 ): CablingEndpoint => ({ id, name, deviceId, kind, face: 'rear', position, pitch, usable, ...(mountU === undefined ? {} : { mountU }) });
 
-function serverY(startU: number): number {
-  return (startU - 1) * 1.75 + 1.75;
+function serverY(startU: number, heightU = 2): number {
+  return (startU - 1) * 1.75 + (heightU * 1.75) / 2;
 }
 
-function serverEndpoint(id: string, name: string, deviceId: string, kind: CableKind, x: number, y: number, serverStartU: number): CablingEndpoint {
+function serverEndpoint(id: string, name: string, deviceId: string, kind: CableKind, x: number, y: number, serverStartU: number, heightU = 2): CablingEndpoint {
   const pitch = kind === 'psu' ? SERVER_PSU_PITCH : SERVER_NETWORK_PITCH;
-  return endpoint(id, name, deviceId, kind, { x, y: serverY(serverStartU) + y, z: SERVER_REAR_Z }, pitch, true, serverStartU);
+  return endpoint(id, name, deviceId, kind, { x, y: serverY(serverStartU, heightU) + y, z: SERVER_REAR_Z }, pitch, true, serverStartU);
 }
 
 export function switchPortPosition(index: number, startU: number): Point3 {
@@ -106,6 +107,7 @@ export function allCablingEndpoints(
   serverStartU = 14,
   productionStartUs: { fs01?: number; db01?: number } = {},
   fixtureStartUs: { 'sw-core'?: number; 'sw-mgmt'?: number } = {},
+  includeNewServers = false,
 ): CablingEndpoint[] {
   const fs01StartU = productionStartUs.fs01 ?? 10;
   const db01StartU = productionStartUs.db01 ?? 5;
@@ -142,6 +144,27 @@ export function allCablingEndpoints(
   for (const [id, name, deviceId, index, startU, usable] of switchPorts) {
     const liveStartU = deviceId === 'sw-core' ? fixtureStartUs['sw-core'] ?? startU : fixtureStartUs['sw-mgmt'] ?? startU;
     endpoints.push(switchEndpoint(id, name, deviceId, index, liveStartU, usable));
+  }
+  if (includeNewServers) {
+    const existing = new Set(endpoints.map((item) => item.id));
+    const missingPorts: Array<[string, string, string, number, number, boolean]> = [
+      ...[15, 16, 17, 18, 19].map((port) => [`sw-mgmt-port-${port}`, `SW-MGMT · cổng ${port}${port === 19 ? ' · shutdown' : ''}`, 'sw-mgmt', port, 23, port !== 19] as [string, string, string, number, number, boolean]),
+      ...[12, 13, 14, 15, 16].map((port) => [`sw-core-port-${port}`, `SW-CORE · cổng ${port} · VLAN ${port === 16 ? 20 : 30}`, 'sw-core', port, 22, true] as [string, string, string, number, number, boolean]),
+    ];
+    for (const [id, name, deviceId, index, startU, usable] of missingPorts) if (!existing.has(id)) endpoints.push(switchEndpoint(id, name, deviceId, index, deviceId === 'sw-core' ? fixtureStartUs['sw-core'] ?? startU : fixtureStartUs['sw-mgmt'] ?? startU, usable));
+    for (const id of newServerIds) {
+      const server = newServers[id];
+      const offsets = server.heightU === 4
+        ? { PSU1: { x: -6.6, y: -1.08 }, PSU2: { x: 6.6, y: -1.08 }, BMC: { x: -1.8, y: 1.08 }, NIC1: { x: 1.8, y: 1.08 } }
+        : server.heightU === 1
+          ? { PSU1: { x: -6.6, y: -0.43 }, PSU2: { x: 6.6, y: -0.43 }, BMC: { x: -1.8, y: 0.43 }, NIC1: { x: 1.8, y: 0.43 } }
+          : { PSU1: { x: -6.6, y: 0 }, PSU2: { x: 6.6, y: 0 }, BMC: { x: -1.8, y: 0.72 }, NIC1: { x: 1.8, y: 0.72 } };
+      const name = server.name.split(' · ')[0];
+      endpoints.push(serverEndpoint(`${id}-psu1`, `${name} · PSU1`, id, 'psu', offsets.PSU1.x, offsets.PSU1.y, server.startU, server.heightU));
+      endpoints.push(serverEndpoint(`${id}-psu2`, `${name} · PSU2`, id, 'psu', offsets.PSU2.x, offsets.PSU2.y, server.startU, server.heightU));
+      endpoints.push(serverEndpoint(`${id}-bmc`, `${name} · BMC`, id, 'bmc', offsets.BMC.x, offsets.BMC.y, server.startU, server.heightU));
+      endpoints.push(serverEndpoint(`${id}-nic1`, `${name} · NIC1`, id, 'network', offsets.NIC1.x, offsets.NIC1.y, server.startU, server.heightU));
+    }
   }
   return endpoints;
 }

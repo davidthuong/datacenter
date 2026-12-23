@@ -10,7 +10,10 @@ import {
   rackTargetIds,
   stagingLayoutBoxes,
   targetCenterInches,
+  topUnitCenterOffsetInches,
+  DELIVERY_SLOT_DATA,
 } from '../src/lessons/c/scene/geometry';
+import { getServerModel, portInsideRearFace, serverHeightInches } from '../src/equipment/server-catalog';
 import { PDU_LAYOUT_HEIGHT } from '../src/lessons/c/scene/cabling';
 
 describe('rack 3D geometry', () => {
@@ -52,6 +55,28 @@ describe('rack 3D geometry', () => {
 
   it('keeps front-to-rear post spacing within two inches of server depth', () => {
     expect(Math.abs(Math.abs(postZ['front-left'] - postZ['rear-left']) - SERVER_DEPTH)).toBeLessThanOrEqual(2);
+  });
+
+  it('places ear targets at the top U and keeps catalogue rear ports inside 1U and 4U faces', () => {
+    expect(topUnitCenterOffsetInches(1)).toBeCloseTo(0);
+    expect(topUnitCenterOffsetInches(2)).toBeCloseTo(0.875);
+    expect(topUnitCenterOffsetInches(4)).toBeCloseTo(2.625);
+    for (const modelId of ['nebula-n1-general', 'nebula-s4-storage'] as const) {
+      const model = getServerModel(modelId)!;
+      expect(serverHeightInches(model)).toBeGreaterThan(0);
+      for (const [port, offset] of Object.entries(model.rearPorts)) expect(portInsideRearFace(model, offset), `${modelId}:${port}`).toBe(true);
+    }
+  });
+
+  it('keeps the four delivery shelf slots vertically disjoint', () => {
+    const slots = Object.entries(DELIVERY_SLOT_DATA);
+    for (let first = 0; first < slots.length; first += 1) for (let second = first + 1; second < slots.length; second += 1) {
+      const [firstId, firstSlot] = slots[first];
+      const [secondId, secondSlot] = slots[second];
+      // Separate tables: footprints must not touch, whichever axis keeps them apart.
+      const apart = Math.abs(firstSlot.x - secondSlot.x) >= 20 || Math.abs(firstSlot.z - secondSlot.z) >= 30;
+      expect(apart, `${firstId} / ${secondId}`).toBe(true);
+    }
   });
 
   it('stands the full-height stored PDU strips on the floor, not through it', () => {

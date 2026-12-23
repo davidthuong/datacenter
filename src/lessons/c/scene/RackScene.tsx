@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { fixtureOf, mountOf, switchSlotAllowed } from '../engine';
-import type { Action, FixtureId, FixtureSide, MovableDeviceId, RailSide, State } from '../types';
+import type { DeviceMount, FixtureId, FixtureSide, MovableDeviceId, RailSide } from '../types';
 import {
   POSTS,
   RACK_HEIGHT_U,
@@ -13,7 +13,10 @@ import {
   STAGING_SHELF,
   STAGING_SLOT_DATA,
   STAGING_FIXTURE_SLOT_DATA,
+  DELIVERY_TABLE,
+  DELIVERY_SLOT_DATA,
   targetCenterInches,
+  topUnitCenterOffsetInches,
 } from './geometry';
 import { actionForDrop, chooseRailAttachDevice, nearestServerDropAction, usableRackTool, type RackTool } from './interaction';
 import {
@@ -65,32 +68,35 @@ import {
 } from './hands';
 import { getServerModel, serverHeightInches, type ServerModelId } from '../../../equipment/server-catalog';
 import { buildServerMesh, type ServerMeshGroup } from '../../../equipment/server-mesh';
+import { newServerIds, newServers, type NewServerId } from '../../d/scenario';
+import type { RackLessonVariant } from '../Workbench';
 
 type SelectedEndpoint = { id: string; label: string } | null;
 type ConnectedFocus = { cableId: string; label: string } | null;
 type RackSceneProps = {
-  state: State;
+  state: any;
   feedback: string;
   selected: SelectedEndpoint;
   connectedFocus: ConnectedFocus;
   onEndpointTap: (id: string) => void;
-  onPower: (deviceId?: MovableDeviceId) => void;
+  onPower: (deviceId?: string) => void;
   onOpenCrashCart: () => void;
   onRequestDisconnect: (cableId: string) => void;
   onClearEndpointSelection: () => void;
-  onAction: (action: Action) => void;
+  onAction: (action: any) => void;
   onShowTicket: () => void;
+  variant?: RackLessonVariant;
   onEscape?: () => void;
   fullscreen?: boolean;
   onToggleFullscreen?: () => void;
 };
 
-type ViewName = 'front' | 'rear' | 'close' | 'rack' | 'side' | 'pdu-a' | 'pdu-b' | 'sw-mgmt' | 'sw-core' | 'server-rear' | 'fs01-rear' | 'db01-rear';
+type ViewName = 'front' | 'rear' | 'close' | 'rack' | 'side' | 'pdu-a' | 'pdu-b' | 'sw-mgmt' | 'sw-core' | 'server-rear' | 'fs01-rear' | 'db01-rear' | 'selected-server-rear';
 type TargetObject = THREE.Object3D & { userData: { rackTarget?: string; draggable?: string; endpointId?: string; rackAction?: 'power' | 'crash-cart'; deviceId?: MovableDeviceId } };
 type PointerPoint = { x: number; y: number };
 type DeviceDrag = Extract<DragState, { kind: 'object' | 'fixture' }>;
 type DragState =
-  | { kind: 'object'; target: string; deviceId: MovableDeviceId; pointerId: number; moved: boolean; startedFromTable: boolean; mode: 'carry' | 'slide'; startPointer: PointerPoint; startZ: number }
+  | { kind: 'object'; target: string; deviceId: SceneDeviceId; pointerId: number; moved: boolean; startedFromTable: boolean; mode: 'carry' | 'slide'; startPointer: PointerPoint; startZ: number }
   | { kind: 'fixture'; fixtureId: FixtureId; pointerId: number; moved: boolean; startedFromRack: boolean; startPointer: PointerPoint }
   | { kind: 'tool'; tool: RackTool; pointerId: number; moved: boolean; body?: DeviceDrag; startPointer?: PointerPoint }
   | { kind: 'cable'; endpointId: string; pointerId: number; moved: boolean }
@@ -104,7 +110,7 @@ type SceneData = {
   endpointMap: Map<string, THREE.Object3D>;
   cablingGroup: THREE.Group;
   server: THREE.Group;
-  movableDevices: Map<MovableDeviceId, THREE.Group>;
+  movableDevices: Map<string, THREE.Group>;
   fixtureDevices: Map<FixtureId, THREE.Group>;
   attachedRails: THREE.Group;
   nuts: THREE.Group;
@@ -113,7 +119,8 @@ type SceneData = {
   serverDropTargets: THREE.Group;
 };
 
-const MOVABLE_DEVICE_IDS: MovableDeviceId[] = ['srv-app02', 'srv-fs01', 'srv-db01', 'ups-01'];
+type SceneDeviceId = MovableDeviceId | NewServerId;
+const MOVABLE_DEVICE_IDS: SceneDeviceId[] = ['srv-app02', 'srv-fs01', 'srv-db01', 'ups-01', ...newServerIds];
 const FIXTURE_IDS: FixtureId[] = ['sw-core', 'sw-mgmt', 'pdu-a', 'pdu-b'];
 const FIXTURE_NAMES: Record<FixtureId, string> = {
   'sw-core': 'SW-CORE',
@@ -121,13 +128,14 @@ const FIXTURE_NAMES: Record<FixtureId, string> = {
   'pdu-a': 'PDU A',
   'pdu-b': 'PDU B',
 };
-const DEVICE_NAMES: Record<MovableDeviceId, string> = {
+const DEVICE_NAMES: Record<string, string> = {
   'srv-app02': 'SRV-APP02',
   'srv-fs01': 'SRV-FS01',
   'srv-db01': 'SRV-DB01',
   'ups-01': 'UPS',
+  ...Object.fromEntries(newServerIds.map((id) => [id, newServers[id].name.split(' · ')[0]])),
 };
-const DEVICE_START_US: Record<MovableDeviceId, number> = { 'srv-app02': 14, 'srv-fs01': 10, 'srv-db01': 5, 'ups-01': 1 };
+const DEVICE_START_US: Record<string, number> = { 'srv-app02': 14, 'srv-fs01': 10, 'srv-db01': 5, 'ups-01': 1, ...Object.fromEntries(newServerIds.map((id) => [id, newServers[id].startU])) };
 
 const COLORS = {
   bg: 0x071116,
@@ -162,6 +170,22 @@ const TOOL_DRAG_THRESHOLD = 6;
 const OBJECT_DRAG_THRESHOLD = 8;
 const SERVER_OUT_Z = 20;
 const SLIDE_TRAVEL_PIXELS = 120;
+
+function isLessonDState(state: any): boolean {
+  return Boolean(state?.devices?.['srv-bak01']);
+}
+
+function mountOfAny(state: any, deviceId: string): DeviceMount {
+  if (isLessonDState(state) && newServerIds.includes(deviceId as NewServerId)) return { ...state.mounts[deviceId], rails: { ...state.mounts[deviceId].rails }, ears: { ...state.mounts[deviceId].ears } };
+  if (!state?.mounts?.[deviceId] && deviceId !== 'srv-app02') return { position: 'cart', rails: {}, ears: { left: false, right: false } };
+  return mountOf(state, deviceId as MovableDeviceId);
+}
+
+function deviceHeightFor(state: any, deviceId: string): number {
+  return state.devices[deviceId]?.heightU ?? 2;
+}
+
+const LESSON_D_GUIDE = ['Bài D · Chọn máy và bàn nhận hàng', 'Chọn máy trong ô “Đang lắp” trước khi gắn ray. Máy 4U, 2U, 1U đều bắt ray ở U dưới cùng, còn tai bắt ở U trên cùng của máy. Bốn máy mới nằm trên bốn bàn thấp quanh rack, có bảng tên. Kéo máy từ bàn thả lên ray của nó. Đẩy vào hết rồi mới cắm dây; nút “Máy đang chọn · sau” đưa tới cổng mặt sau, sau đó ping từng IP từ laptop.'] as const;
 
 const GUIDE_SECTIONS = [
   ['Hai góc nhìn và di chuyển', 'Góc nhìn xoay dùng kéo nền, lăn chuột hoặc chụm hai ngón để xoay và zoom. Góc nhìn đứng dùng kéo chỗ trống để nhìn quanh, W A S D để đi, lăn chuột hoặc chụm hai ngón để tiến lùi; mũi tên trái/phải bước ngang, mũi tên lên/xuống đứng lên hoặc ngồi xuống. Nút Góc nhìn đứng/Góc nhìn xoay đổi chế độ, lựa chọn được nhớ riêng.'],
@@ -367,7 +391,7 @@ function addRack(scene: THREE.Scene, interactionRoot: THREE.Group): void {
   }
   for (const side of ['left', 'right'] as const) {
     for (let u = 1; u < RACK_HEIGHT_U; u += 1) {
-      for (const id of [`rail:${side}:${u}`, ...(['srv-fs01', 'srv-db01', 'ups-01'] as const).map((deviceId) => `${deviceId}:rail:${side}:${u}`)]) {
+      for (const id of [`rail:${side}:${u}`, ...MOVABLE_DEVICE_IDS.filter((deviceId) => deviceId !== 'srv-app02').map((deviceId) => `${deviceId}:rail:${side}:${u}`)]) {
         const target = transparentTarget(id, new THREE.BoxGeometry(1.8, U_HEIGHT_INCHES * 0.7, SERVER_DEPTH + 1.4));
         target.position.set(side === 'left' ? -9.5 : 9.5, railCenterY(u), 0);
         candidateTargets.add(target);
@@ -403,21 +427,21 @@ function createServerVisual(modelId: ServerModelId, displayName: string): Server
   return visual;
 }
 
-function addDevice(scene: THREE.Scene, name: string, u: number, heightU: number, color: number, kind: 'server' | 'switch' | 'ups', targetMap?: Map<string, THREE.Object3D>): THREE.Group {
+function addDevice(scene: THREE.Scene, name: string, u: number, heightU: number, color: number, kind: 'server' | 'switch' | 'ups', targetMap?: Map<string, THREE.Object3D>, requestedModelId?: ServerModelId, variant: RackLessonVariant = 'c'): THREE.Group {
   const group = new THREE.Group();
-  const deviceId = name === 'SW-CORE' ? 'sw-core' : name === 'SW-MGMT' ? 'sw-mgmt' : name === 'SRV-FS01' ? 'srv-fs01' : name === 'SRV-DB01' ? 'srv-db01' : name === 'UPS' ? 'ups-01' : name.toLowerCase();
+  const deviceId = name === 'SW-CORE' ? 'sw-core' : name === 'SW-MGMT' ? 'sw-mgmt' : name === 'SRV-FS01' ? 'srv-fs01' : name === 'SRV-DB01' ? 'srv-db01' : name === 'UPS' ? 'ups-01' : name.split(' · ')[0].toLowerCase().replace('srv-backup01', 'srv-bak01');
   group.name = `device:${deviceId}`;
   group.userData.deviceId = deviceId;
   const deviceDepth = kind === 'switch' ? 16 : SERVER_DEPTH;
   const serverModelId = kind === 'server'
-    ? heightU === 1 ? 'nebula-n1-general' : heightU === 2 ? 'nebula-n2-general' : heightU === 4 ? 'nebula-s4-storage' : null
+    ? requestedModelId ?? (heightU === 1 ? 'nebula-n1-general' : heightU === 2 ? 'nebula-n2-general' : heightU === 4 ? 'nebula-s4-storage' : null)
     : null;
   const serverModel = serverModelId ? getServerModel(serverModelId) : undefined;
   if (kind === 'server' && !serverModel) throw new Error(`No Nebula server model for ${heightU}U ${name}`);
   const height = serverModel ? serverHeightInches(serverModel) : heightU * U_HEIGHT_INCHES - 0.12;
 
   if (serverModel) {
-    group.add(createServerVisual(serverModel.id, name));
+    group.add(createServerVisual(serverModel.id, name.split(' · ')[0]));
   } else {
     const body = new THREE.Mesh(new THREE.BoxGeometry(18.7, height, deviceDepth), standardMaterial(color));
     body.userData.chassis = kind === 'switch' || kind === 'ups';
@@ -455,8 +479,9 @@ function addDevice(scene: THREE.Scene, name: string, u: number, heightU: number,
   } else if (kind === 'server') {
     for (const x of [-9.8, 9.8]) {
       const earTargetId = `${deviceId}:ear:${x < 0 ? 'left' : 'right'}`;
-      const earTarget = targetMesh(earTargetId, new THREE.BoxGeometry(1.5, 3.3, 1.6).translate(0, -0.875, 0), basicMaterial(0xffffff, { transparent: true, opacity: 0, depthWrite: false }));
-      earTarget.position.set(x, 0.875, deviceDepth / 2 + 0.5);
+      const earHeight = variant === 'c' ? 3.3 : Math.min(1.2, Math.max(0.9, height * 0.8));
+      const earTarget = targetMesh(earTargetId, new THREE.BoxGeometry(1.5, earHeight, 1.6).translate(0, variant === 'c' ? -0.875 : 0, 0), basicMaterial(0xffffff, { transparent: true, opacity: 0, depthWrite: false }));
+      earTarget.position.set(x, variant === 'c' ? 0.875 : topUnitCenterOffsetInches(heightU), deviceDepth / 2 + 0.5);
       group.add(earTarget);
       targetMap?.set(earTargetId, earTarget);
     }
@@ -514,7 +539,7 @@ function addDevice(scene: THREE.Scene, name: string, u: number, heightU: number,
       group.add(target);
       targetMap?.set(`${deviceId}:screw:${side}`, target);
     }
-    const modelledPorts = new Map(allCablingEndpoints()
+    const modelledPorts = new Map(allCablingEndpoints(14, {}, {}, variant === 'd')
       .filter((endpoint) => endpoint.deviceId === deviceId)
       .map((endpoint) => [Number(endpoint.id.split('-').at(-1)), endpoint.usable]));
     for (let port = 1; port <= 25; port += 1) {
@@ -540,15 +565,15 @@ function addDevice(scene: THREE.Scene, name: string, u: number, heightU: number,
   return group;
 }
 
-function addRackDevices(scene: THREE.Scene, targetMap: Map<string, THREE.Object3D>): { movableDevices: Map<MovableDeviceId, THREE.Group>; fixtureDevices: Map<FixtureId, THREE.Group> } {
-  const movableDevices = new Map<MovableDeviceId, THREE.Group>();
+function addRackDevices(scene: THREE.Scene, targetMap: Map<string, THREE.Object3D>, variant: RackLessonVariant = 'c'): { movableDevices: Map<string, THREE.Group>; fixtureDevices: Map<FixtureId, THREE.Group> } {
+  const movableDevices = new Map<string, THREE.Group>();
   const fixtureDevices = new Map<FixtureId, THREE.Group>();
   for (const [name, u, heightU, color, kind, deviceId] of [
     ['UPS', 1, 2, 0x3e5960, 'ups', 'ups-01'],
     ['SRV-DB01', 5, 2, 0x304b58, 'server', 'srv-db01'],
     ['SRV-FS01', 10, 2, 0x304b58, 'server', 'srv-fs01'],
   ] as const) {
-    const group = addDevice(scene, name, u, heightU, color, kind, targetMap);
+    const group = addDevice(scene, name, u, heightU, color, kind, targetMap, undefined, variant);
     const targetId = `${deviceId}:object`;
     group.userData.draggable = targetId;
     // Wide enough to take in both ear plates: they are what a hand grabs first.
@@ -568,8 +593,30 @@ function addRackDevices(scene: THREE.Scene, targetMap: Map<string, THREE.Object3
     }
     movableDevices.set(deviceId, group);
   }
-  const switchCore = addDevice(scene, 'SW-CORE', 22, 1, 0x21434e, 'switch', targetMap);
-  const switchMgmt = addDevice(scene, 'SW-MGMT', 23, 1, 0x21434e, 'switch', targetMap);
+  if (variant === 'd') for (const id of newServerIds) {
+    const server = newServers[id];
+    const modelId: ServerModelId = id === 'srv-bak01' ? 'nebula-s4-storage' : server.heightU === 1 ? 'nebula-n1-general' : 'nebula-n2-general';
+    const group = addDevice(scene, server.name, server.startU, server.heightU, 0x304b58, 'server', targetMap, modelId, variant);
+    const targetId = `${id}:object`;
+    group.userData.draggable = targetId;
+    const target = transparentTarget(targetId, new THREE.BoxGeometry(20.9, Math.max(2.2, server.heightU * U_HEIGHT_INCHES), SERVER_DEPTH + 0.8));
+    target.userData.draggable = targetId;
+    group.add(target);
+    targetMap.set(targetId, target);
+    for (const [localId, geometry, position] of [
+      ['rails', new THREE.BoxGeometry(19.5, Math.max(2.2, server.heightU * U_HEIGHT_INCHES), SERVER_DEPTH + 1.5), new THREE.Vector3(0, 0, 0)],
+      ['front', new THREE.BoxGeometry(19.5, Math.max(2.2, server.heightU * U_HEIGHT_INCHES), 2.4), new THREE.Vector3(0, 0, SERVER_DEPTH / 2)],
+      ['rear', new THREE.BoxGeometry(19.5, Math.max(2.2, server.heightU * U_HEIGHT_INCHES), 2.4), new THREE.Vector3(0, 0, -SERVER_DEPTH / 2)],
+    ] as const) {
+      const dropTarget = transparentTarget(`${id}:${localId}`, geometry);
+      dropTarget.position.copy(position);
+      group.add(dropTarget);
+      targetMap.set(`${id}:${localId}`, dropTarget);
+    }
+    movableDevices.set(id, group);
+  }
+  const switchCore = addDevice(scene, 'SW-CORE', 22, 1, 0x21434e, 'switch', targetMap, undefined, variant);
+  const switchMgmt = addDevice(scene, 'SW-MGMT', 23, 1, 0x21434e, 'switch', targetMap, undefined, variant);
   fixtureDevices.set('sw-core', switchCore);
   fixtureDevices.set('sw-mgmt', switchMgmt);
   for (const [x, name, deviceId] of [[-11.9, 'PDU A', 'pdu-a'], [11.9, 'PDU B', 'pdu-b']] as const) {
@@ -627,6 +674,11 @@ function stagingSlot(deviceId: Exclude<MovableDeviceId, 'srv-app02'>): THREE.Vec
   return new THREE.Vector3(slot.x, slot.y, slot.z);
 }
 
+function deliverySlot(deviceId: NewServerId): THREE.Vector3 {
+  const slot = DELIVERY_SLOT_DATA[deviceId];
+  return new THREE.Vector3(slot.x, slot.y, slot.z);
+}
+
 function fixtureStagingSlot(deviceId: FixtureId): THREE.Vector3 {
   const slot = STAGING_FIXTURE_SLOT_DATA[deviceId];
   return new THREE.Vector3(slot.x, slot.y, slot.z);
@@ -635,6 +687,40 @@ function fixtureStagingSlot(deviceId: FixtureId): THREE.Vector3 {
 function fixtureGroupStagingPosition(deviceId: FixtureId): THREE.Vector3 {
   const slot = fixtureStagingSlot(deviceId);
   return new THREE.Vector3(slot.x, deviceId.startsWith('pdu-') ? slot.y - PDU_BODY_CENTER_Y : slot.y, slot.z);
+}
+
+function addDeliveryShelf(scene: THREE.Scene, interactionRoot: THREE.Group, targetMap: Map<string, THREE.Object3D>): void {
+  const shelf = new THREE.Group();
+  shelf.name = 'delivery-shelf';
+  shelf.visible = false;
+  const frameMaterial = standardMaterial(0x536e73, { metalness: 0.6, roughness: 0.4 });
+  const deckMaterial = standardMaterial(0x29434b);
+  const { width, depth, topY } = DELIVERY_TABLE;
+  for (const id of newServerIds) {
+    const slot = deliverySlot(id);
+    const table = new THREE.Group();
+    table.name = `delivery-table-${id}`;
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(width, 0.45, depth), deckMaterial);
+    deck.position.set(slot.x, topY - 0.23, slot.z);
+    table.add(deck);
+    for (const x of [-width / 2 + 0.6, width / 2 - 0.6]) {
+      for (const z of [-depth / 2 + 0.6, depth / 2 - 0.6]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.55, topY - 0.45, 0.55), frameMaterial);
+        leg.position.set(slot.x + x, (topY - 0.45) / 2, slot.z + z);
+        table.add(leg);
+      }
+    }
+    const heightInches = newServers[id].heightU * U_HEIGHT_INCHES;
+    const label = addText(table, newServers[id].name.split(' · ')[0], [slot.x, topY + heightInches + 2, slot.z + depth / 2 + 0.7], '#f1b85a', 16, 2);
+    label.name = `delivery-label-${id}`;
+    label.renderOrder = 2;
+    shelf.add(table);
+    const target = transparentTarget(`${id}:table`, new THREE.BoxGeometry(19.5, Math.max(2.4, heightInches), SERVER_DEPTH + 1.2));
+    target.position.copy(slot);
+    interactionRoot.add(target);
+    targetMap.set(`${id}:table`, target);
+  }
+  scene.add(shelf);
 }
 
 function addStagingShelf(scene: THREE.Scene, interactionRoot: THREE.Group, targetMap: Map<string, THREE.Object3D>): void {
@@ -829,7 +915,7 @@ function setHelperOpacity(helper: THREE.Group, opacity: number): void {
   });
 }
 
-function updateHelperDepth(sceneData: SceneData, camera: THREE.Camera, state: State): void {
+function updateHelperDepth(sceneData: SceneData, camera: THREE.Camera, state: any): void {
   if (!sceneData.helper.visible) return;
   const activeDevice = activeInteractionDevice(state);
   const activePosition = activeDevice === 'srv-app02'
@@ -843,12 +929,12 @@ function updateHelperDepth(sceneData: SceneData, camera: THREE.Camera, state: St
   setHelperOpacity(sceneData.helper, standing && blocking ? 0.28 : 1);
 }
 
-function updateFirstPersonHands(sceneData: SceneData, state: State): void {
+function updateFirstPersonHands(sceneData: SceneData, state: any): void {
   const userData = sceneData.scene.userData;
   const mode = (userData.firstPersonMode as FirstPersonMode | undefined) ?? 'orbit';
   const tool = typeof userData.handsTool === 'string' ? userData.handsTool : null;
   const cableInHand = Boolean(userData.cableInHand);
-  const carrying = MOVABLE_DEVICE_IDS.some((deviceId) => mountOf(state, deviceId).position === 'held')
+  const carrying = MOVABLE_DEVICE_IDS.some((deviceId) => mountOfAny(state, deviceId).position === 'held')
     || FIXTURE_IDS.some((deviceId) => fixtureOf(state, deviceId).position === 'held');
   const dialogOpen = typeof document !== 'undefined' && Boolean(document.querySelector('[role="dialog"]'));
   poseFirstPersonHands(sceneData.hands, {
@@ -871,7 +957,7 @@ function fixtureRackPosition(deviceId: FixtureId, startU: number): THREE.Vector3
 function endpointWorldPositionForScene(
   endpoint: CablingEndpoint,
   server: THREE.Group,
-  movableDevices?: Map<MovableDeviceId, THREE.Group>,
+  movableDevices?: Map<string, THREE.Group>,
   fixtureDevices?: Map<FixtureId, THREE.Group>,
 ): THREE.Vector3 {
   if (endpoint.deviceId === 'srv-app02') {
@@ -883,9 +969,10 @@ function endpointWorldPositionForScene(
       server.position.z + (endpoint.position.z - baseServerZ),
     );
   }
-  const device = movableDevices?.get(endpoint.deviceId as MovableDeviceId);
-  if (device && (endpoint.deviceId === 'srv-fs01' || endpoint.deviceId === 'srv-db01' || endpoint.deviceId === 'ups-01')) {
-    const baseY = serverCenterY(endpoint.mountU ?? DEVICE_START_US[endpoint.deviceId as MovableDeviceId]);
+  const device = movableDevices?.get(endpoint.deviceId);
+  if (device && (MOVABLE_DEVICE_IDS.includes(endpoint.deviceId as SceneDeviceId))) {
+    const heightU = newServers[endpoint.deviceId as NewServerId]?.heightU ?? 2;
+    const baseY = deviceCenterY(endpoint.mountU ?? DEVICE_START_US[endpoint.deviceId] ?? 1, heightU);
     const baseZ = RACK_FRONT_Z - SERVER_DEPTH / 2;
     return new THREE.Vector3(
       device.position.x + endpoint.position.x,
@@ -956,10 +1043,10 @@ function createEndpointVisual(endpoint: CablingEndpoint): THREE.Group {
   return group;
 }
 
-function addCablingScene(cablingGroup: THREE.Group, endpointMap: Map<string, THREE.Object3D>, server: THREE.Group): void {
+function addCablingScene(cablingGroup: THREE.Group, endpointMap: Map<string, THREE.Object3D>, server: THREE.Group, variant: RackLessonVariant = 'c'): void {
   const baseServerY = serverCenterY(14);
   const baseServerZ = RACK_FRONT_Z - SERVER_DEPTH / 2;
-  for (const endpoint of allCablingEndpoints()) {
+  for (const endpoint of allCablingEndpoints(14, {}, {}, variant === 'd')) {
     const group = createEndpointVisual(endpoint);
     endpointMap.set(endpoint.id, group);
     if (endpoint.deviceId === 'srv-app02') {
@@ -1018,7 +1105,7 @@ function cableLabelPosition(
   return new THREE.Vector3(socket.x, socket.y + verticalOffset, socket.z - 0.1);
 }
 
-function updateCablingScene(sceneData: SceneData, state: State): void {
+function updateCablingScene(sceneData: SceneData, state: any, variant: RackLessonVariant = 'c'): void {
   const { cablingGroup, endpointMap, server } = sceneData;
   // Keep the app server endpoint layout in its neutral U14 coordinate system; the live
   // server transform below carries it with a wrong-U installation without double-shifting it.
@@ -1028,7 +1115,7 @@ function updateCablingScene(sceneData: SceneData, state: State): void {
   }, {
     'sw-core': state.devices['sw-core']?.startU ?? 22,
     'sw-mgmt': state.devices['sw-mgmt']?.startU ?? 23,
-  });
+  }, variant === 'd');
   const byId = new Map(endpoints.map((endpoint) => [endpoint.id, endpoint]));
   const focusDeviceId = (sceneData.scene.userData.focusDeviceId as string | null | undefined) ?? null;
   for (const endpoint of endpoints) {
@@ -1039,9 +1126,9 @@ function updateCablingScene(sceneData: SceneData, state: State): void {
     } else {
       group.position.copy(endpointWorldPositionForScene(endpoint, server, sceneData.movableDevices, sceneData.fixtureDevices));
     }
-    const movable = MOVABLE_DEVICE_IDS.includes(endpoint.deviceId as MovableDeviceId);
+    const movable = MOVABLE_DEVICE_IDS.includes(endpoint.deviceId as SceneDeviceId);
     const fixture = FIXTURE_IDS.includes(endpoint.deviceId as FixtureId) ? fixtureOf(state, endpoint.deviceId as FixtureId) : null;
-    const mountPosition = movable ? mountOf(state, endpoint.deviceId as MovableDeviceId).position : 'rails-in';
+    const mountPosition = movable ? mountOfAny(state, endpoint.deviceId).position : 'rails-in';
     const endpointActive = endpoint.usable && (movable ? mountPosition === 'rails-in' : fixture?.position === 'in' && Boolean(fixture.screws.left && fixture.screws.right || fixture.screws.top && fixture.screws.bottom));
     const rearVisible = isRearEndpointVisible((sceneData.scene.userData.cameraZ as number | undefined) ?? -1, endpoint.face);
     const focusVisible = !focusDeviceId || endpoint.deviceId === focusDeviceId;
@@ -1070,7 +1157,7 @@ function updateCablingScene(sceneData: SceneData, state: State): void {
       });
     }
   }
-  for (const cable of Object.values(state.cables)) {
+  for (const cable of Object.values(state.cables) as Array<{ id: string; endpointId: string; connectedTo?: string; kind: 'psu' | 'bmc' | 'network'; label?: string; name: string }>) {
     if (!cable.connectedTo) continue;
     const from = byId.get(cable.endpointId);
     const to = byId.get(cable.connectedTo);
@@ -1111,7 +1198,7 @@ function updateCablingScene(sceneData: SceneData, state: State): void {
   sceneData.scene.userData.endpointNames = endpoints.reduce<Record<string, string>>((result, item) => { result[item.id] = item.name; return result; }, {});
 }
 
-function makeScene(): SceneData {
+function makeScene(variant: RackLessonVariant = 'c'): SceneData {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(COLORS.bg);
   scene.fog = new THREE.Fog(COLORS.bg, 110, 260);
@@ -1125,8 +1212,9 @@ function makeScene(): SceneData {
   floor.rotation.x = -Math.PI / 2;
   scene.add(floor);
   addRack(scene, interactionRoot);
-  const { movableDevices, fixtureDevices } = addRackDevices(scene, targetMap);
+  const { movableDevices, fixtureDevices } = addRackDevices(scene, targetMap, variant);
   addStagingShelf(scene, interactionRoot, targetMap);
+  if (variant === 'd') addDeliveryShelf(scene, interactionRoot, targetMap);
   addCart(scene, interactionRoot);
   const attachedRails = new THREE.Group();
   const nuts = new THREE.Group();
@@ -1135,7 +1223,7 @@ function makeScene(): SceneData {
   const serverDropTargets = new THREE.Group();
   scene.add(attachedRails, nuts, helper, hands.group, serverDropTargets);
   const server = addServerModel(scene, targetMap);
-  addCablingScene(cablingGroup, endpointMap, server);
+  addCablingScene(cablingGroup, endpointMap, server, variant);
   scene.add(cablingGroup);
   interactionRoot.traverse((child) => {
     const id = (child as TargetObject).userData.rackTarget;
@@ -1210,32 +1298,36 @@ function createScrew(): THREE.Group {
   return screw;
 }
 
-function railOccupiedByOther(state: State, u: number, deviceId: MovableDeviceId): boolean {
-  return MOVABLE_DEVICE_IDS.some((otherId) => otherId !== deviceId && Object.values(mountOf(state, otherId).rails).includes(u));
+function railOccupiedByOther(state: any, u: number, deviceId: SceneDeviceId): boolean {
+  return MOVABLE_DEVICE_IDS.some((otherId) => otherId !== deviceId && Object.values(mountOfAny(state, otherId).rails).some((railU) => railU !== undefined && rangeForDevice(state, otherId, railU).includes(u)));
 }
 
-function railAttachCandidates(state: State, side: RailSide): MovableDeviceId[] {
+function rangeForDevice(state: any, deviceId: string, startU: number): number[] {
+  return Array.from({ length: deviceHeightFor(state, deviceId) }, (_, index) => startU + index);
+}
+
+function railAttachCandidates(state: any, side: RailSide): SceneDeviceId[] {
   return MOVABLE_DEVICE_IDS.filter((deviceId) => {
-    const mount = mountOf(state, deviceId);
+    const mount = mountOfAny(state, deviceId);
     return (mount.position === 'cart' || mount.position === 'held') && mount.rails[side] === undefined;
   });
 }
 
-function stagingShelfVisible(state: State): boolean {
+function stagingShelfVisible(state: any): boolean {
   return (['srv-fs01', 'srv-db01', 'ups-01'] as const).some((deviceId) => {
-    const position = mountOf(state, deviceId).position;
+    const position = mountOfAny(state, deviceId).position;
     return position === 'cart' || position === 'held';
   }) || FIXTURE_IDS.some((deviceId) => fixtureOf(state, deviceId).position !== 'in');
 }
 
-function activeInteractionDevice(state: State): MovableDeviceId {
-  return MOVABLE_DEVICE_IDS.find((deviceId) => mountOf(state, deviceId).position === 'held')
-    ?? MOVABLE_DEVICE_IDS.find((deviceId) => mountOf(state, deviceId).position === 'rails-out')
+function activeInteractionDevice(state: any): SceneDeviceId {
+  return MOVABLE_DEVICE_IDS.find((deviceId) => mountOfAny(state, deviceId).position === 'held')
+    ?? MOVABLE_DEVICE_IDS.find((deviceId) => mountOfAny(state, deviceId).position === 'rails-out')
     ?? 'srv-app02';
 }
 
-function reconcileTargetVisibility(sceneData: SceneData, state: State, tool: RackTool | null): void {
-  const held = MOVABLE_DEVICE_IDS.find((deviceId) => mountOf(state, deviceId).position === 'held');
+function reconcileTargetVisibility(sceneData: SceneData, state: any, tool: RackTool | null): void {
+  const held = MOVABLE_DEVICE_IDS.find((deviceId) => mountOfAny(state, deviceId).position === 'held');
   const fixtureHeld = FIXTURE_IDS.some((deviceId) => fixtureOf(state, deviceId).position === 'held');
   for (const fixtureId of FIXTURE_IDS) {
     const mount = fixtureOf(state, fixtureId);
@@ -1251,11 +1343,11 @@ function reconcileTargetVisibility(sceneData: SceneData, state: State, tool: Rac
     }
   }
   for (const [id, target] of sceneData.targetMap) {
-    const deviceMatch = id.match(/^(srv-fs01|srv-db01|ups-01):(.*)$/);
-    const deviceId = deviceMatch?.[1] as MovableDeviceId | undefined;
+    const deviceMatch = id.match(/^(srv-fs01|srv-db01|ups-01|srv-bak01|srv-app03|srv-web01|srv-web02):(.*)$/);
+    const deviceId = deviceMatch?.[1] as SceneDeviceId | undefined;
     const localId = deviceMatch?.[2] ?? id;
     if (deviceId) {
-      const mount = mountOf(state, deviceId);
+      const mount = mountOfAny(state, deviceId);
       if (localId === 'object') { target.visible = true; continue; }
       if (localId === 'table') { target.visible = mount.position === 'held' && held === deviceId && tool === 'server'; continue; }
       if (localId === 'rails') { target.visible = tool === 'server' && activeInteractionDevice(state) === deviceId && mount.position === 'held'; continue; }
@@ -1313,14 +1405,24 @@ function reconcileTargetVisibility(sceneData: SceneData, state: State, tool: Rac
   });
 }
 
-function reconcileScene(sceneData: SceneData, state: State, tool: RackTool | null): void {
+function reconcileScene(sceneData: SceneData, state: any, tool: RackTool | null, variant: RackLessonVariant = 'c'): void {
   const { server, attachedRails, nuts, helper, serverDropTargets } = sceneData;
   const shelfVisible = stagingShelfVisible(state);
   sceneData.scene.getObjectByName('device-staging-shelf')!.visible = shelfVisible;
-  sceneData.scene.userData.stagingShelfVisible = shelfVisible;
+  const deliveryVisible = variant === 'd' && newServerIds.some((deviceId) => ['cart', 'held'].includes(mountOfAny(state, deviceId).position));
+  const deliveryShelf = sceneData.scene.getObjectByName('delivery-shelf');
+  if (deliveryShelf) {
+    deliveryShelf.visible = deliveryVisible;
+    // A table is carried away once its machine is on the rails.
+    for (const deviceId of newServerIds) {
+      const table = deliveryShelf.getObjectByName(`delivery-table-${deviceId}`);
+      if (table) table.visible = ['cart', 'held'].includes(mountOfAny(state, deviceId).position);
+    }
+  }
+  sceneData.scene.userData.stagingShelfVisible = shelfVisible || deliveryVisible;
   clearGroup(attachedRails);
   for (const deviceId of MOVABLE_DEVICE_IDS) {
-    const mount = mountOf(state, deviceId);
+    const mount = mountOfAny(state, deviceId);
     for (const side of ['left', 'right'] as const) {
       const u = mount.rails[side];
       if (u !== undefined) {
@@ -1385,7 +1487,7 @@ function reconcileScene(sceneData: SceneData, state: State, tool: RackTool | nul
   for (const deviceId of ['srv-fs01', 'srv-db01', 'ups-01'] as const) {
     const group = sceneData.movableDevices.get(deviceId);
     if (!group) continue;
-    const mount = mountOf(state, deviceId);
+    const mount = mountOfAny(state, deviceId);
     const defaultPosition = mount.position === 'cart'
       ? stagingSlot(deviceId)
       : mount.position === 'held'
@@ -1413,9 +1515,42 @@ function reconcileScene(sceneData: SceneData, state: State, tool: RackTool | nul
       }
     }
   }
+  for (const deviceId of newServerIds) {
+    const group = sceneData.movableDevices.get(deviceId);
+    if (!group) continue;
+    const mount = mountOfAny(state, deviceId);
+    const heightU = deviceHeightFor(state, deviceId);
+    const railU = mount.rails.left ?? mount.rails.right ?? newServers[deviceId].startU;
+    const defaultPosition = mount.position === 'cart'
+      ? deliverySlot(deviceId)
+      : mount.position === 'held'
+        ? ((group.userData.heldPosition as THREE.Vector3 | undefined)?.clone() ?? new THREE.Vector3(0, deviceCenterY(railU, heightU) + 3.1, SERVER_OUT_Z))
+        : new THREE.Vector3(0, deviceCenterY(railU, heightU), mount.position === 'rails-out' ? SERVER_OUT_Z : RACK_FRONT_Z - SERVER_DEPTH / 2);
+    if (mount.position !== 'held' || !group.userData.heldPosition) group.position.copy(defaultPosition);
+    group.visible = true;
+    group.scale.setScalar(mount.position === 'held' ? 1.03 : 1);
+    for (const side of ['left', 'right'] as const) {
+      const screwName = `${deviceId}-ear-screw-${side}`;
+      const existing = group.getObjectByName(screwName);
+      if (mount.ears[side] && !existing) {
+        const screw = createScrew();
+        screw.name = screwName;
+        screw.position.set(side === 'left' ? -10 : 10, topUnitCenterOffsetInches(heightU), SERVER_DEPTH / 2 + 0.64);
+        group.add(screw);
+      } else if (!mount.ears[side] && existing) {
+        existing.removeFromParent();
+        existing.traverse((node) => {
+          const mesh = node as THREE.Mesh;
+          mesh.geometry?.dispose();
+          const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          materials.forEach((item) => item?.dispose());
+        });
+      }
+    }
+  }
 
   const activeDevice = activeInteractionDevice(state);
-  const activeMount = mountOf(state, activeDevice);
+  const activeMount = mountOfAny(state, activeDevice);
   const activePosition = activeDevice === 'srv-app02' ? appPosition : sceneData.movableDevices.get(activeDevice)?.position ?? HELPER_IDLE;
   const carrying = activeMount.position === 'held' || activeMount.position === 'rails-out';
   // The colleague is only on screen while there is something to lift; once it is in the rack they leave.
@@ -1430,7 +1565,7 @@ function reconcileScene(sceneData: SceneData, state: State, tool: RackTool | nul
   // An idle colleague steps back so they do not stand in front of the shelf.
   if (!carrying && shelfVisible) helper.position.z = -16;
 
-  updateCablingScene(sceneData, state);
+  updateCablingScene(sceneData, state, variant);
   const powerLed = sceneData.server.getObjectByName('server-power-led') as THREE.Mesh | undefined;
   const ledMaterial = powerLed?.material as THREE.MeshStandardMaterial | undefined;
   if (ledMaterial) {
@@ -1526,7 +1661,7 @@ function nearestTarget(
   targetMap: Map<string, THREE.Object3D>,
   renderer: THREE.WebGLRenderer,
   camera: THREE.Camera,
-  activeDevice: MovableDeviceId = 'srv-app02',
+  activeDevice: string = 'srv-app02',
 ): string | null {
   const rect = renderer.domElement.getBoundingClientRect();
   if (tool === 'remove') {
@@ -1610,12 +1745,13 @@ function fogForFirstPerson(scene: THREE.Scene): void {
   scene.fog.far = 210;
 }
 
-type FocusView = 'pdu-a' | 'pdu-b' | 'sw-mgmt' | 'sw-core' | 'server-rear' | 'fs01-rear' | 'db01-rear';
+type FocusView = 'pdu-a' | 'pdu-b' | 'sw-mgmt' | 'sw-core' | 'server-rear' | 'fs01-rear' | 'db01-rear' | 'selected-server-rear';
 
 function focusDeviceId(view: FocusView): string {
   if (view === 'server-rear') return 'srv-app02';
   if (view === 'fs01-rear') return 'srv-fs01';
   if (view === 'db01-rear') return 'srv-db01';
+  if (view === 'selected-server-rear') return 'srv-app02';
   return view;
 }
 
@@ -1624,7 +1760,7 @@ function focusBounds(view: FocusView, serverY: number, serverZ = 0, serverX = 0)
     const x = view === 'pdu-a' ? -11.9 : 11.9;
     return new THREE.Box3(new THREE.Vector3(x - 2.8, 0.2, -16.3), new THREE.Vector3(x + 2.8, PDU_TITLE_Y + 0.6, -14.1));
   }
-  if (view === 'server-rear' || view === 'fs01-rear' || view === 'db01-rear') {
+  if (view === 'server-rear' || view === 'fs01-rear' || view === 'db01-rear' || view === 'selected-server-rear') {
     const rearZ = serverZ - SERVER_DEPTH / 2 - 0.6;
     return new THREE.Box3(new THREE.Vector3(serverX - 10.2, serverY - 2.1, rearZ - 0.8), new THREE.Vector3(serverX + 10.2, serverY + 2.1, rearZ + 0.8));
   }
@@ -1632,11 +1768,11 @@ function focusBounds(view: FocusView, serverY: number, serverZ = 0, serverX = 0)
   return new THREE.Box3(new THREE.Vector3(-9.8, y - 2.0, -14.9), new THREE.Vector3(9.8, y + 2.0, -13.5));
 }
 
-function applyFocusVisibility(sceneData: SceneData, focus: FocusView | null): void {
+function applyFocusVisibility(sceneData: SceneData, focus: FocusView | null, focusedIdOverride?: string): void {
   const { scene, interactionRoot, attachedRails, nuts, helper, serverDropTargets } = sceneData;
-  scene.userData.focusDeviceId = focus ? focusDeviceId(focus) : null;
+  scene.userData.focusDeviceId = focus ? focusedIdOverride ?? focusDeviceId(focus) : null;
   scene.userData.focusView = focus;
-  const focusedDevice = focus ? focusDeviceId(focus) : null;
+  const focusedDevice = focus ? (focusedIdOverride ?? focusDeviceId(focus)) : null;
   const focusActive = Boolean(focusedDevice);
   if (!focusActive) {
     for (const child of scene.children) child.visible = true;
@@ -1693,7 +1829,7 @@ function targetReadout(target: string | null): string | null {
   return target;
 }
 
-export default function RackScene({ state, feedback, selected, connectedFocus, onEndpointTap, onPower, onOpenCrashCart, onRequestDisconnect, onClearEndpointSelection, onAction, onShowTicket, onEscape, fullscreen = false, onToggleFullscreen }: RackSceneProps) {
+export default function RackScene({ state, feedback, selected, connectedFocus, onEndpointTap, onPower, onOpenCrashCart, onRequestDisconnect, onClearEndpointSelection, onAction, onShowTicket, onEscape, fullscreen = false, onToggleFullscreen, variant = 'c' }: RackSceneProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -1722,8 +1858,8 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
   const handsPointerSideRef = useRef(0);
   const dragRef = useRef<DragState>(null);
   const toolRef = useRef<RackTool | null>(null);
-  const [railDeviceChoice, setRailDeviceChoice] = useState<MovableDeviceId>('srv-app02');
-  const railDeviceChoiceRef = useRef<MovableDeviceId>('srv-app02');
+  const [railDeviceChoice, setRailDeviceChoice] = useState<SceneDeviceId>('srv-app02');
+  const railDeviceChoiceRef = useRef<SceneDeviceId>('srv-app02');
   const hoverTargetRef = useRef<string | null>(null);
   const hoverEndpointRef = useRef<string | null>(null);
   const cableDragRef = useRef<{ endpointId: string; pointerId: number } | null>(null);
@@ -1783,7 +1919,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     const camera = new THREE.PerspectiveCamera(39, 1, 0.1, 440);
     camera.name = 'rack-camera';
     cameraRef.current = camera;
-    const sceneData = makeScene();
+    const sceneData = makeScene(variant);
     camera.add(sceneData.hands.group);
     sceneData.scene.add(camera);
     sceneDataRef.current = sceneData;
@@ -1840,9 +1976,16 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       if (cart) { cart.x = CART_POSITION.x; cart.z = CART_POSITION.z; }
       const shelf = boxes.find((box) => box.id === 'staging-shelf');
       if (shelf) { shelf.x = STAGING_SHELF.x; shelf.z = STAGING_SHELF.z; }
+      if (variant === 'd') {
+        for (const deviceId of newServerIds) {
+          if (!['cart', 'held'].includes(mountOfAny(stateRef.current, deviceId).position)) continue;
+          const slot = DELIVERY_SLOT_DATA[deviceId];
+          boxes.push({ id: `delivery-table-${deviceId}`, x: slot.x, z: slot.z, width: DELIVERY_TABLE.width, depth: DELIVERY_TABLE.depth });
+        }
+      }
       const state = stateRef.current;
       for (const deviceId of MOVABLE_DEVICE_IDS) {
-        const mount = mountOf(state, deviceId);
+        const mount = mountOfAny(state, deviceId);
         // What is in the learner's hands moves with them; only a device left out on its rails is in the way.
         if (mount.position !== 'rails-out') continue;
         const group = deviceId === 'srv-app02' ? sceneData.server : sceneData.movableDevices.get(deviceId);
@@ -1875,7 +2018,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
         for (const fixtureId of FIXTURE_IDS) if (fixtureOf(currentState, fixtureId).position !== 'in') fitObjects.push(sceneData.fixtureDevices.get(fixtureId));
       }
       for (const deviceId of ['srv-fs01', 'srv-db01', 'ups-01'] as const) {
-        if (mountOf(currentState, deviceId).position === 'rails-out') fitObjects.push(sceneData.movableDevices.get(deviceId));
+        if (mountOfAny(currentState, deviceId).position === 'rails-out') fitObjects.push(sceneData.movableDevices.get(deviceId));
       }
       if (includeCart) fitObjects.push(sceneData.scene.getObjectByName('rack-cart'));
       // Corners of each object's own box: one box around everything has large empty corners and pushes the camera far back.
@@ -1957,7 +2100,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
         cameraFromOrbit(camera, orbitRef.current);
       }
       sceneData.scene.userData.cameraZ = camera.position.z;
-      updateCablingScene(sceneData, stateRef.current);
+      updateCablingScene(sceneData, stateRef.current, variant);
       updateHands();
       render();
     };
@@ -1967,7 +2110,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       const height = host.clientHeight || 520;
       const aspect = width / Math.max(height, 1);
       const narrow = aspect < 0.9;
-      const focusedId = focusDeviceId(view) as MovableDeviceId;
+      const focusedId = (view === 'selected-server-rear' ? railDeviceChoiceRef.current : focusDeviceId(view)) as SceneDeviceId;
       const focusedDeviceGroup = MOVABLE_DEVICE_IDS.includes(focusedId) ? (focusedId === 'srv-app02' ? sceneData.server : sceneData.movableDevices.get(focusedId)) : undefined;
       const focusedPosition = focusedDeviceGroup?.getWorldPosition(new THREE.Vector3()) ?? new THREE.Vector3(0, serverCenterY(stateRef.current.devices[focusedId]?.startU ?? DEVICE_START_US[focusedId]), 0);
       const bounds = focusBounds(view, focusedPosition.y, focusedPosition.z, focusedPosition.x);
@@ -1976,8 +2119,8 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       const verticalFit = size.y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
       const horizontalFit = size.x / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.max(aspect, 0.1));
       const isPdu = view === 'pdu-a' || view === 'pdu-b';
-      const isHorizontalStrip = view === 'sw-mgmt' || view === 'sw-core' || view === 'server-rear' || view === 'fs01-rear' || view === 'db01-rear';
-      const targetWidth = view === 'server-rear' || view === 'fs01-rear' || view === 'db01-rear' ? 10.5 : 5.2;
+      const isHorizontalStrip = view === 'sw-mgmt' || view === 'sw-core' || view === 'server-rear' || view === 'fs01-rear' || view === 'db01-rear' || view === 'selected-server-rear';
+      const targetWidth = view === 'server-rear' || view === 'fs01-rear' || view === 'db01-rear' || view === 'selected-server-rear' ? 10.5 : 5.2;
       const narrowPdu = isPdu && narrow;
       // A phone frame shows only a few ports, so with a screw tool in hand pull back to both screws.
       const screwing = narrow && (toolRef.current === 'remove' || toolRef.current === 'screwdriver');
@@ -2003,7 +2146,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
         targetZ: center.z,
         fitShift: 0,
       });
-      applyFocusVisibility(sceneData, view);
+      applyFocusVisibility(sceneData, view, view === 'selected-server-rear' ? railDeviceChoiceRef.current : undefined);
       updateCamera();
     };
     focusCameraRef.current = focusCamera;
@@ -2023,7 +2166,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       sceneData.scene.getObjectByName('rack-cart')?.position.copy(CART_POSITION);
       sceneData.targetMap.get('server:cart')?.position.copy(CART_POSITION).add(new THREE.Vector3(0, -0.35, 0));
       layoutStagingShelf(sceneData.targetMap);
-      reconcileScene(sceneData, stateRef.current, toolRef.current);
+      reconcileScene(sceneData, stateRef.current, toolRef.current, variant);
       const focusedView = sceneData.scene.userData.focusView as FocusView | null | undefined;
       if (focusedView) {
         focusCamera(focusedView);
@@ -2063,7 +2206,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     };
     const slideZFromPointer = (drag: Extract<DragState, { kind: 'object' }>, point: PointerPoint): number => {
       const rect = renderer.domElement.getBoundingClientRect();
-      const mount = mountOf(stateRef.current, drag.deviceId);
+      const mount = mountOfAny(stateRef.current, drag.deviceId);
       const railU = mount.rails.left ?? mount.rails.right ?? DEVICE_START_US[drag.deviceId];
       const axisStart = screenPoint(new THREE.Vector3(0, serverCenterY(railU), 0), camera, rect);
       const axisEnd = screenPoint(new THREE.Vector3(0, serverCenterY(railU), SERVER_OUT_Z), camera, rect);
@@ -2312,7 +2455,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
           const world = projectPointerToCarryPlane(point);
           group.position.set(THREE.MathUtils.clamp(world.x, -58, 58), drag.fixtureId.startsWith('pdu-') ? THREE.MathUtils.clamp(world.y, 2, RACK_HEIGHT_U * U_HEIGHT_INCHES) - PDU_BODY_CENTER_Y : THREE.MathUtils.clamp(world.y, 2, RACK_HEIGHT_U * U_HEIGHT_INCHES), world.z);
           group.userData.heldPosition = group.position.clone();
-          updateCablingScene(sceneData, stateRef.current);
+          updateCablingScene(sceneData, stateRef.current, variant);
           updateFixtureGhost(drag.fixtureId, point);
           render();
           return;
@@ -2327,11 +2470,11 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
             const world = projectPointerToCarryPlane(point);
             group.position.set(THREE.MathUtils.clamp(world.x, -44, 44), THREE.MathUtils.clamp(world.y, 2, RACK_HEIGHT_U * U_HEIGHT_INCHES), world.z);
             group.userData.heldPosition = group.position.clone();
-            updateCablingScene(sceneData, stateRef.current);
+            updateCablingScene(sceneData, stateRef.current, variant);
             placeHelper(sceneData.helper, group.position, true);
           } else {
             group.position.z = slideZFromPointer(drag, point);
-            updateCablingScene(sceneData, stateRef.current);
+            updateCablingScene(sceneData, stateRef.current, variant);
             placeHelper(sceneData.helper, group.position, true);
           }
           render();
@@ -2375,9 +2518,9 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       }
       const deviceId = rawTarget === 'server:object' || rawTarget === 'server:cart'
         ? 'srv-app02'
-        : (['srv-fs01', 'srv-db01', 'ups-01'] as const).find((id) => rawTarget === `${id}:object`);
+        : MOVABLE_DEVICE_IDS.find((id) => rawTarget === `${id}:object`);
       if (!deviceId) return null;
-      const position = mountOf(stateRef.current, deviceId).position;
+      const position = mountOfAny(stateRef.current, deviceId).position;
       const startedFromTable = position === 'cart';
       const group = deviceId === 'srv-app02' ? sceneData.server : sceneData.movableDevices.get(deviceId);
       return { kind: 'object', target: rawTarget!, deviceId, pointerId, moved: false, startedFromTable, mode: startedFromTable || position === 'held' ? 'carry' : 'slide', startPointer: point, startZ: group?.position.z ?? 0 };
@@ -2427,9 +2570,9 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       press = special ? { special: special.action, deviceId: special.deviceId, pointerId: event.pointerId, x: event.clientX, y: event.clientY } : null;
       const rawTarget = hit(point, usableTool, false);
       const target = usableTool ? toolTarget : rawTarget;
-      const targetMatch = rawTarget?.match(/^(srv-fs01|srv-db01|ups-01):object$/);
+      const targetMatch = rawTarget?.match(/^(srv-fs01|srv-db01|ups-01|srv-bak01|srv-app03|srv-web01|srv-web02):object$/);
       const fixtureMatch = rawTarget?.match(/^(sw-core|sw-mgmt|pdu-a|pdu-b):object$/);
-      const deviceId = (targetMatch?.[1] as MovableDeviceId | undefined) ?? (rawTarget === 'server:object' || rawTarget === 'server:cart' ? 'srv-app02' : undefined);
+      const deviceId = (targetMatch?.[1] as SceneDeviceId | undefined) ?? (rawTarget === 'server:object' || rawTarget === 'server:cart' ? 'srv-app02' : undefined);
       const fixtureId = fixtureMatch?.[1] as FixtureId | undefined;
       if (!usableTool && fixtureId) {
         const mount = fixtureOf(stateRef.current, fixtureId);
@@ -2442,7 +2585,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
         }
       }
       if (!usableTool && deviceId) {
-        const mount = mountOf(stateRef.current, deviceId);
+        const mount = mountOfAny(stateRef.current, deviceId);
         if (mount.position === 'cart' || mount.position === 'held' || mount.position === 'rails-out' || mount.position === 'rails-in') {
           const startedFromTable = mount.position === 'cart';
           const mode = startedFromTable || mount.position === 'held' ? 'carry' : 'slide';
@@ -2504,7 +2647,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
         }
         if (drag.tool === 'helper') setTool(null);
       } else {
-        const mount = mountOf(currentState, drag.deviceId);
+        const mount = mountOfAny(currentState, drag.deviceId);
         const group = drag.deviceId === 'srv-app02' ? sceneData.server : sceneData.movableDevices.get(drag.deviceId);
         const railU = mount.rails.left ?? mount.rails.right ?? DEVICE_START_US[drag.deviceId];
         const centerY = serverCenterY(railU);
@@ -2521,7 +2664,9 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
             const tableTarget = drag.deviceId === 'srv-app02'
               ? sceneData.targetMap.get('server:cart')
               : sceneData.targetMap.get(`${drag.deviceId}:table`);
-            const tableWorld = tableTarget?.getWorldPosition(new THREE.Vector3()) ?? (drag.deviceId === 'srv-app02' ? CART_POSITION.clone() : stagingSlot(drag.deviceId));
+            const tableWorld = tableTarget?.getWorldPosition(new THREE.Vector3()) ?? (drag.deviceId === 'srv-app02'
+              ? CART_POSITION.clone()
+              : newServerIds.includes(drag.deviceId as NewServerId) ? deliverySlot(drag.deviceId as NewServerId) : stagingSlot(drag.deviceId as Exclude<MovableDeviceId, 'srv-app02'>));
             const tableScreen = screenPoint(tableWorld, camera, rect);
             anchors.push({ target: 'cart', distance: Math.hypot(point.x - tableScreen.x, point.y - tableScreen.y) });
           }
@@ -2540,7 +2685,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
         }
         if (group) delete group.userData.heldPosition;
       }
-      reconcileScene(sceneData, stateRef.current, toolRef.current);
+      reconcileScene(sceneData, stateRef.current, toolRef.current, variant);
       setHover(null);
       updateGhost(null);
       render();
@@ -2696,7 +2841,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
 
         let noCableSocketCrossing = true;
         const cableSocketFailures: string[] = [];
-        for (const cable of Object.values(stateRef.current.cables)) {
+        for (const cable of Object.values(stateRef.current.cables) as Array<{ id: string; endpointId: string; connectedTo?: string }>) {
           if (!cable.connectedTo) continue;
           const first = byId.get(cable.endpointId);
           const second = byId.get(cable.connectedTo);
@@ -2835,22 +2980,22 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     const strips = (['pdu-a', 'pdu-b'] as const).filter((deviceId) => fixtureOf(state, deviceId).position !== 'in').join();
     const stripsLeft = strips.length > ((sceneData.scene.userData.strips as string | undefined) ?? strips).length;
     sceneData.scene.userData.strips = strips;
-    reconcileScene(sceneData, state, toolRef.current);
+    reconcileScene(sceneData, state, toolRef.current, variant);
     // A switch or PDU that has just left the rack leaves its close view empty: step back to the rear.
     const focusedFixture = FIXTURE_IDS.find((deviceId) => deviceId === sceneData.scene.userData.focusDeviceId);
     if (focusedFixture && fixtureOf(state, focusedFixture).position !== 'in') {
       applyFocusVisibility(sceneData, null);
-      reconcileScene(sceneData, state, toolRef.current);
+      reconcileScene(sceneData, state, toolRef.current, variant);
       fitCameraRef.current(Math.PI - 0.24, 1.28, RACK_CENTER_Y);
       updateCameraRef.current();
     }
-    const pulledOut = MOVABLE_DEVICE_IDS.filter((deviceId) => mountOf(state, deviceId).position === 'rails-out');
+    const pulledOut = MOVABLE_DEVICE_IDS.filter((deviceId) => mountOfAny(state, deviceId).position === 'rails-out');
     const previouslyOut = (sceneData.scene.userData.pulledOut as MovableDeviceId[] | undefined) ?? pulledOut;
     sceneData.scene.userData.pulledOut = pulledOut;
     const camera = cameraRef.current;
     const leftTheFrame = Boolean(camera) && pulledOut.some((deviceId) => {
       if (previouslyOut.includes(deviceId)) return false;
-      const rails = mountOf(state, deviceId).rails;
+      const rails = mountOfAny(state, deviceId).rails;
       const front = new THREE.Vector3(0, serverCenterY(rails.left ?? rails.right ?? DEVICE_START_US[deviceId]), SERVER_OUT_Z + SERVER_DEPTH / 2).project(camera!);
       return Math.abs(front.x) > 0.95 || Math.abs(front.y) > 0.95;
     });
@@ -2908,16 +3053,16 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       const sceneData = sceneDataRef.current;
       if (sceneData?.scene.userData.focusView) {
         applyFocusVisibility(sceneData, null);
-        reconcileScene(sceneData, state, toolRef.current);
+        reconcileScene(sceneData, state, toolRef.current, variant);
       }
-      firstPersonRef.current = firstPersonPreset(name as FirstPersonPreset, firstPersonRef.current, serverCenterY(14));
+      firstPersonRef.current = firstPersonPreset(name === 'selected-server-rear' ? 'rear' : name as FirstPersonPreset, firstPersonRef.current, serverCenterY(14));
       hoverTargetRef.current = null;
       setHoverTarget(null);
       updateCameraRef.current();
       return;
     }
     const orbit = orbitRef.current;
-    const focusViews: FocusView[] = ['pdu-a', 'pdu-b', 'sw-mgmt', 'sw-core', 'server-rear', 'fs01-rear', 'db01-rear'];
+    const focusViews: FocusView[] = ['pdu-a', 'pdu-b', 'sw-mgmt', 'sw-core', 'server-rear', 'fs01-rear', 'db01-rear', 'selected-server-rear'];
     if (focusViews.includes(name as FocusView)) {
       focusCameraRef.current(name as FocusView);
       hoverTargetRef.current = null;
@@ -2928,7 +3073,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     if (sceneData?.scene.userData.focusDeviceId) {
       applyFocusVisibility(sceneData, null);
       // Focus mode switched every drop target off; bring back the ones the current step needs.
-      reconcileScene(sceneData, state, toolRef.current);
+      reconcileScene(sceneData, state, toolRef.current, variant);
     }
     if (name === 'close') {
       // Work at arm's length from the face the learner is on: look at that face, not at the middle of a 28 in deep rack.
@@ -2957,7 +3102,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     const sceneData = sceneDataRef.current;
     if (sceneData?.scene.userData.focusView) {
       applyFocusVisibility(sceneData, null);
-      reconcileScene(sceneData, state, toolRef.current);
+      reconcileScene(sceneData, state, toolRef.current, variant);
     }
     setFirstPersonMode(next);
     if (next === 'orbit') fitCameraRef.current(orbitRef.current.theta, orbitRef.current.phi, orbitRef.current.targetY - orbitRef.current.fitShift, true);
@@ -2993,7 +3138,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     updateCameraRef.current();
   };
   const activeDevice = activeInteractionDevice(state);
-  const activeMount = mountOf(state, activeDevice);
+  const activeMount = mountOfAny(state, activeDevice);
   const activeName = DEVICE_NAMES[activeDevice];
   const heldFixtureId = FIXTURE_IDS.find((deviceId) => fixtureOf(state, deviceId).position === 'held');
   const heldFixtureName = heldFixtureId ? FIXTURE_NAMES[heldFixtureId] : null;
@@ -3002,8 +3147,8 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     : [];
   const [fixtureMountPick, setFixtureMountChoice] = useState<number>(1);
   const fixtureMountChoice = switchMountOptions.includes(fixtureMountPick) ? fixtureMountPick : switchMountOptions[0] ?? 1;
-  const railsOutDevices = MOVABLE_DEVICE_IDS.filter((deviceId) => mountOf(state, deviceId).position === 'rails-out');
-  const heldDeviceId = MOVABLE_DEVICE_IDS.find((deviceId) => mountOf(state, deviceId).position === 'held');
+  const railsOutDevices = MOVABLE_DEVICE_IDS.filter((deviceId) => mountOfAny(state, deviceId).position === 'rails-out');
+  const heldDeviceId = MOVABLE_DEVICE_IDS.find((deviceId) => mountOfAny(state, deviceId).position === 'held');
   const statusText = heldFixtureName
     ? `${heldFixtureName} đang được giữ`
     : activeMount?.position === 'held'
@@ -3011,7 +3156,14 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       : activeMount?.position === 'rails-out'
         ? `${activeName} đang kéo ra`
         : state.serverPosition === 'cart' ? 'SRV-APP02 trên xe đẩy' : state.serverPosition === 'held' ? 'SRV-APP02 đang được giữ' : state.serverPosition === 'rails-out' ? 'SRV-APP02 đang kéo ra' : 'SRV-APP02 đã vào ray';
+  const newInRack = variant === 'd' ? newServerIds.filter((deviceId) => mountOfAny(state, deviceId).position === 'rails-in').length : 0;
+  const headline = variant === 'd' ? 'Lắp bốn server bằng tay' : 'Lắp SRV-APP02 bằng tay';
+  // Lesson D starts with SRV-APP02 already installed, so its status counts the new machines instead.
+  const note = variant === 'd' && !heldFixtureName && activeMount?.position !== 'held' && activeMount?.position !== 'rails-out'
+    ? `${newInRack}/${newServerIds.length} máy mới đã vào ray`
+    : statusText;
   const railCandidates = [...new Set((['left', 'right'] as const).flatMap((side) => railAttachCandidates(state, side)))];
+  const deviceChoices = variant === 'd' ? newServerIds as string[] : railCandidates;
   const tools: Array<{ id: RackTool; label: string; icon: string }> = [
     { id: 'cage-nut', label: 'Cage nut', icon: '▦' },
     { id: 'rail-left', label: 'Ray trái', icon: '╞' },
@@ -3021,21 +3173,21 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     { id: 'helper', label: 'Gọi đồng nghiệp', icon: '＋' },
   ];
 
-  return <section className="rack-scene panel" aria-label="Mô phỏng rack 3D SRV-APP02">
+  return <section className="rack-scene panel" aria-label={variant === 'd' ? 'Mô phỏng rack 3D bốn server mới' : 'Mô phỏng rack 3D SRV-APP02'}>
     <div className="rack-scene-head">
-      <div><span className="eyebrow">RACK R01 · KHÔNG GIAN 3D</span><h2>Lắp SRV-APP02 bằng tay</h2></div>
-      <div className="rack-scene-head-actions"><span className="rack-note">{statusText}</span>{onToggleFullscreen ? <button className="button button-small button-quiet" type="button" onClick={onToggleFullscreen}>{fullscreen ? 'Thu nhỏ' : 'Toàn màn hình'}</button> : null}</div>
+      <div><span className="eyebrow">RACK R01 · KHÔNG GIAN 3D</span><h2>{headline}</h2></div>
+      <div className="rack-scene-head-actions"><span className="rack-note">{note}</span>{onToggleFullscreen ? <button className="button button-small button-quiet" type="button" onClick={onToggleFullscreen}>{fullscreen ? 'Thu nhỏ' : 'Toàn màn hình'}</button> : null}</div>
     </div>
     <div className="rack-scene-toolbar">
       <div className="rack-tool-tray" aria-label="Khay dụng cụ">
         {tools.map((item) => <button key={item.id} type="button" aria-pressed={item.id === 'helper' ? false : tool === item.id} className={item.id !== 'helper' && tool === item.id ? 'is-selected' : ''} aria-label={item.id === 'cage-nut' ? 'Đặt cage nut' : item.label} onPointerDown={item.id === 'helper' ? undefined : (event) => { beginToolPointerDrag(item.id, event.pointerId, event); }} onClick={item.id === 'helper' ? () => onAction({ type: 'call_helper' }) : () => selectTool(item.id)}><b aria-hidden="true">{item.icon}</b><span>{item.label}</span></button>)}
         {!heldFixtureId ? <button type="button" className={`server-tool ${tool === 'server' ? 'is-selected' : ''}`} aria-pressed={tool === 'server'} aria-label={activeDevice === 'srv-app02' ? 'SRV-APP02: xe đẩy và ray' : `${activeName}: đặt lên ray`} onPointerDown={(event) => { beginToolPointerDrag('server', event.pointerId, event); }} onClick={() => selectTool('server')}><b aria-hidden="true">▰</b><span>{activeDevice === 'srv-app02' ? 'SRV-APP02 · xe đẩy/ray' : `${activeName} · đặt lên ray`}</span></button> : null}
-        {railCandidates.length > 1 && (tool === 'rail-left' || tool === 'rail-right') ? <label className="rack-device-selector">Thiết bị<select value={railCandidates.includes(railDeviceChoice) ? railDeviceChoice : railCandidates[0]} onChange={(event) => { const deviceId = event.target.value as MovableDeviceId; railDeviceChoiceRef.current = deviceId; setRailDeviceChoice(deviceId); }}>{railCandidates.map((deviceId) => <option key={deviceId} value={deviceId}>{DEVICE_NAMES[deviceId]}</option>)}</select></label> : null}
+        {deviceChoices.length > 0 && (variant === 'd' || tool === 'rail-left' || tool === 'rail-right') ? <label className="rack-device-selector">Đang lắp<select aria-label="Đang lắp" value={deviceChoices.includes(railDeviceChoice) ? railDeviceChoice : deviceChoices[0]} onChange={(event) => { const deviceId = event.target.value as SceneDeviceId; railDeviceChoiceRef.current = deviceId; setRailDeviceChoice(deviceId); }}>{deviceChoices.map((deviceId) => <option key={deviceId} value={deviceId}>{DEVICE_NAMES[deviceId]}</option>)}</select></label> : null}
       </div>
       <div className="rack-camera-controls" aria-label="Điều khiển camera">
         <button type="button" className="rack-view-toggle" aria-pressed={firstPersonMode === 'standing'} onClick={toggleFirstPersonMode}>{firstPersonMode === 'standing' ? 'Góc nhìn xoay' : 'Góc nhìn đứng'}</button>
         <button type="button" className="rack-guide-trigger" onClick={() => setGuideOpen(true)}>Hướng dẫn thao tác</button>
-        <button type="button" onClick={() => setCamera('front')}>Trước</button><button type="button" onClick={() => setCamera('rear')}>Sau</button><button type="button" onClick={() => setCamera('side')}>Bên</button><button type="button" onClick={() => setCamera('close')}>Cận cảnh</button><button type="button" onClick={() => setCamera('rack')}>Toàn rack</button><button type="button" onClick={() => setCamera('pdu-a')}>PDU A</button><button type="button" onClick={() => setCamera('pdu-b')}>PDU B</button><button type="button" onClick={() => setCamera('sw-mgmt')}>SW-MGMT</button><button type="button" onClick={() => setCamera('sw-core')}>SW-CORE</button><button type="button" onClick={() => setCamera('server-rear')}>Server sau</button><button type="button" onClick={() => setCamera('fs01-rear')}>FS01 sau</button><button type="button" onClick={() => setCamera('db01-rear')}>DB01 sau</button><button type="button" onClick={() => panFocus('x', -2)} aria-label="Sang trái">←</button><button type="button" onClick={() => panFocus('x', 2)} aria-label="Sang phải">→</button><button type="button" onClick={() => panFocus('y', 2)} aria-label="Nâng góc nhìn">↑</button><button type="button" onClick={() => panFocus('y', -2)} aria-label="Hạ góc nhìn">↓</button>
+        <button type="button" onClick={() => setCamera('front')}>Trước</button><button type="button" onClick={() => setCamera('rear')}>Sau</button><button type="button" onClick={() => setCamera('side')}>Bên</button><button type="button" onClick={() => setCamera('close')}>Cận cảnh</button><button type="button" onClick={() => setCamera('rack')}>Toàn rack</button><button type="button" onClick={() => setCamera('pdu-a')}>PDU A</button><button type="button" onClick={() => setCamera('pdu-b')}>PDU B</button><button type="button" onClick={() => setCamera('sw-mgmt')}>SW-MGMT</button><button type="button" onClick={() => setCamera('sw-core')}>SW-CORE</button><button type="button" onClick={() => setCamera('server-rear')}>Server sau</button><button type="button" onClick={() => setCamera('fs01-rear')}>FS01 sau</button><button type="button" onClick={() => setCamera('db01-rear')}>DB01 sau</button>{variant === 'd' ? <button type="button" onClick={() => setCamera('selected-server-rear')}>Máy đang chọn · sau</button> : null}<button type="button" onClick={() => panFocus('x', -2)} aria-label="Sang trái">←</button><button type="button" onClick={() => panFocus('x', 2)} aria-label="Sang phải">→</button><button type="button" onClick={() => panFocus('y', 2)} aria-label="Nâng góc nhìn">↑</button><button type="button" onClick={() => panFocus('y', -2)} aria-label="Hạ góc nhìn">↓</button>
       </div>
     </div>
     <div className="rack-scene-feedback" role="status" aria-live="polite"><span aria-hidden="true">↳</span>{feedback}</div>
@@ -3068,10 +3220,10 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       </div> : null}
     </div>
     <div className="rack-stage-hint">Chạm dụng cụ rồi chạm đích, hoặc kéo trực tiếp. {firstPersonMode === 'standing' ? 'Kéo chỗ trống để nhìn quanh · W A S D để đi · bánh xe / hai ngón để tiến lùi.' : 'Kéo nền để xoay · bánh xe / hai ngón để zoom.'}</div>
-    <div className="rack-scene-footer"><span>Server nặng 24 kg.</span><button className="button button-small button-quiet" type="button" onClick={onShowTicket}>Xem phiếu</button></div>
+    <div className="rack-scene-footer"><span>{variant === 'd' ? 'Bài D · chọn đúng máy và chiều cao U trước khi lắp.' : 'Server nặng 24 kg.'}</span><button className="button button-small button-quiet" type="button" onClick={onShowTicket}>Xem phiếu</button></div>
     {guideOpen ? <div className="modal-backdrop rack-guide-backdrop" role="presentation"><section className="guide-dialog" role="dialog" aria-modal="true" aria-labelledby="rack-guide-title">
       <div className="guide-dialog-head"><div><span className="eyebrow">THAO TÁC RACK 3D</span><h2 id="rack-guide-title">Hướng dẫn thao tác</h2></div><button ref={guideCloseRef} className="button button-quiet" type="button" onClick={() => setGuideOpen(false)}>Đóng</button></div>
-      <div className="guide-dialog-content">{GUIDE_SECTIONS.map(([title, content]) => <details key={title}><summary>{title}</summary><div>{content}</div></details>)}</div>
+      <div className="guide-dialog-content">{(variant === 'd' ? [LESSON_D_GUIDE, ...GUIDE_SECTIONS] : GUIDE_SECTIONS).map(([title, content]) => <details key={title}><summary>{title}</summary><div>{content}</div></details>)}</div>
     </section></div> : null}
   </section>;
 }
