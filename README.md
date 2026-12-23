@@ -2,7 +2,11 @@
 
 Web mô phỏng thao tác datacenter cho anh em IT support/helpdesk muốn lên system admin/engineer. Chạy hoàn toàn trong trình duyệt, không có backend. Thiết bị và hãng Nebula là hư cấu.
 
-## Chạy thử
+## Chơi ngay
+
+**https://davidthuong.github.io/datacenter/** (không cần cài gì)
+
+## Chạy trên máy
 
 Yêu cầu Node.js 22.12 trở lên.
 
