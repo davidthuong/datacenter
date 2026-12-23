@@ -4,15 +4,16 @@ import { lessonA } from '../lessons/a';
 import { lessonB } from '../lessons/b';
 import { lessonC } from '../lessons/c';
 import { lessonD } from '../lessons/d';
+import { lessonE } from '../lessons/e';
 import { LessonMenu } from './LessonMenu';
 import { hintSetKey, loadProgress, saveProgress, type HintLevels } from './progress';
 import { ResultScreen } from './ResultScreen';
 
-const lessons = [lessonA, lessonB, lessonC, lessonD] as Array<LessonDefinition<any, any>>;
-type Route = '' | 'a' | 'b' | 'c' | 'd';
+const lessons = [lessonA, lessonB, lessonC, lessonD, lessonE] as Array<LessonDefinition<any, any>>;
+type Route = '' | 'a' | 'b' | 'c' | 'd' | 'e';
 
 function routeFromHash(hash: string): Route {
-  const match = hash.match(/^#\/bai\/([abcd])$/);
+  const match = hash.match(/^#\/bai\/([abcde])$/);
   return match ? match[1] as Route : '';
 }
 
@@ -39,7 +40,7 @@ function LessonRoute({ lesson, onBack }: { lesson: LessonDefinition<any, any>; o
   const [hintsUsed, setHintsUsed] = useState(initial.hintsUsed);
   const [hintLevels, setHintLevels] = useState<HintLevels>(initial.hintLevels);
   const [lessonFullscreen, setLessonFullscreen] = useState(() => {
-    if (lesson.id !== 'c' && lesson.id !== 'd') return false;
+    if (lesson.id !== 'c' && lesson.id !== 'd' && lesson.id !== 'e') return false;
     try { return window.localStorage.getItem(`nebula-lesson-${lesson.id}-fullscreen`) !== 'false'; } catch { return true; }
   });
   const [feedback, setFeedback] = useState('Sẵn sàng nhận ticket.');
@@ -139,12 +140,12 @@ function LessonRoute({ lesson, onBack }: { lesson: LessonDefinition<any, any>; o
     command={command}
     notify={setFeedback}
     onRequestReset={() => setPendingReset(true)}
-    fullscreen={lesson.id === 'c' || lesson.id === 'd' ? lessonFullscreen : false}
-    onToggleFullscreen={lesson.id === 'c' || lesson.id === 'd' ? toggleLessonFullscreen : undefined}
-    onBackToLessons={lesson.id === 'c' || lesson.id === 'd' ? onBack : undefined}
-    hintContent={lesson.id === 'c' || lesson.id === 'd' ? hintContent : undefined}
+    fullscreen={lesson.id === 'c' || lesson.id === 'd' || lesson.id === 'e' ? lessonFullscreen : false}
+    onToggleFullscreen={lesson.id === 'c' || lesson.id === 'd' || lesson.id === 'e' ? toggleLessonFullscreen : undefined}
+    onBackToLessons={lesson.id === 'c' || lesson.id === 'd' || lesson.id === 'e' ? onBack : undefined}
+    hintContent={lesson.id === 'c' || lesson.id === 'd' || lesson.id === 'e' ? hintContent : undefined}
   /></div>;
-  const fullscreenLesson = (lesson.id === 'c' || lesson.id === 'd') && lessonFullscreen && !closed;
+  const fullscreenLesson = (lesson.id === 'c' || lesson.id === 'd' || lesson.id === 'e') && lessonFullscreen && !closed;
   return <>
     <div className={`lesson-route ${fullscreenLesson ? 'is-fullscreen-route' : ''}`}>
       {fullscreenLesson ? <div className="sr-only"><h1>{lesson.heroTitle ?? lesson.title}</h1><p>{lesson.heroSummary ?? lesson.shortSummary}</p></div> : null}
