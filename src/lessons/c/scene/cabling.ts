@@ -1,3 +1,7 @@
+import { PDU_OUTLET_COUNT, PDU_OUTLET_PITCH } from '../types';
+
+export { PDU_OUTLET_COUNT, PDU_OUTLET_PITCH } from '../types';
+
 export type CableKind = 'psu' | 'bmc' | 'network';
 export type EndpointFace = 'rear';
 
@@ -27,7 +31,18 @@ export interface EndpointHitArea {
 
 export const SERVER_PSU_PITCH = 13.2;
 export const SERVER_NETWORK_PITCH = 3.4;
-export const PDU_OUTLET_PITCH = 2.85;
+export const PDU_FIRST_OUTLET_Y = 3;
+// The original strip had half of the new outlet bank, with 0.8 in of
+// clearance above its last socket. Extending by the second bank keeps the
+// lower bank fixed and moves only the top hardware upward.
+export const PDU_BODY_HEIGHT = PDU_OUTLET_COUNT * PDU_OUTLET_PITCH + 0.8;
+export const PDU_BODY_CENTER_Y = PDU_FIRST_OUTLET_Y + PDU_BODY_HEIGHT / 2;
+export const PDU_BOTTOM_SCREW_Y = 1.2;
+export const PDU_TOP_SCREW_Y = PDU_FIRST_OUTLET_Y + PDU_OUTLET_COUNT * PDU_OUTLET_PITCH;
+export const PDU_TITLE_Y = PDU_TOP_SCREW_Y + 1.15;
+export const PDU_TARGET_HEIGHT = PDU_BODY_HEIGHT + 0.8;
+export const PDU_LAYOUT_HEIGHT = PDU_BODY_HEIGHT + 0.2;
+export const PDU_STAGING_CENTER_Y = 0.4 + PDU_LAYOUT_HEIGHT / 2;
 export const SWITCH_PORT_PITCH = 1.2;
 export const PORT_SNAP_FRACTION = 0.5;
 export const CABLE_RADIUS = 0.11;
@@ -109,9 +124,9 @@ export function allCablingEndpoints(
     serverEndpoint('db01-nic1-port', 'SRV-DB01 · NIC1', 'srv-db01', 'network', 1.8, 0.72, db01StartU),
   ];
 
-  for (let index = 1; index <= 12; index += 1) {
-    endpoints.push(endpoint(`pdu-a-outlet-${index}`, `PDU A · ổ ${index}`, 'pdu-a', 'psu', { x: -11.9, y: 3 + (index - 1) * PDU_OUTLET_PITCH, z: PDU_Z }, PDU_OUTLET_PITCH));
-    endpoints.push(endpoint(`pdu-b-outlet-${index}`, `PDU B · ổ ${index}`, 'pdu-b', 'psu', { x: 11.9, y: 3 + (index - 1) * PDU_OUTLET_PITCH, z: PDU_Z }, PDU_OUTLET_PITCH));
+  for (let index = 1; index <= PDU_OUTLET_COUNT; index += 1) {
+    endpoints.push(endpoint(`pdu-a-outlet-${index}`, `PDU A · ổ ${index}`, 'pdu-a', 'psu', { x: -11.9, y: PDU_FIRST_OUTLET_Y + (index - 1) * PDU_OUTLET_PITCH, z: PDU_Z }, PDU_OUTLET_PITCH));
+    endpoints.push(endpoint(`pdu-b-outlet-${index}`, `PDU B · ổ ${index}`, 'pdu-b', 'psu', { x: 11.9, y: PDU_FIRST_OUTLET_Y + (index - 1) * PDU_OUTLET_PITCH, z: PDU_Z }, PDU_OUTLET_PITCH));
   }
 
   const switchPorts: Array<[string, string, string, number, number, boolean]> = [
@@ -235,7 +250,7 @@ function isPduEndpoint(endpoint: CablingEndpoint): boolean {
 
 function outletLaneY(endpoint: CablingEndpoint, point: Point3): number {
   const outlet = Number(endpoint.id.match(/outlet-(\d+)$/)?.[1] ?? 1);
-  return point.y + (outlet < 12 ? PDU_OUTLET_PITCH / 2 : -PDU_OUTLET_PITCH / 2);
+  return point.y + (outlet < PDU_OUTLET_COUNT ? PDU_OUTLET_PITCH / 2 : -PDU_OUTLET_PITCH / 2);
 }
 
 function clearLaneY(endpoint: CablingEndpoint, point: Point3): number {

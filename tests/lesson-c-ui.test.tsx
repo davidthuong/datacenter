@@ -85,6 +85,8 @@ describe('Lesson C workbench', () => {
     await openC();
     click('Mở cổng và ổ cắm');
     expect(screen.getByRole('button', { name: /SW-CORE · cổng 24/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /PDU A · ổ 24/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /PDU B · ổ 24/ })).toBeInTheDocument();
     send('help');
     expect(screen.getByText('Đi dây và cấu hình')).toBeInTheDocument();
   });

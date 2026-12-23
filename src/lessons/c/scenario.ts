@@ -1,3 +1,4 @@
+import { PDU_OUTLET_COUNT } from './types';
 import type { Cable, Outlet, Port, RackDevice } from './types';
 
 const device = (id: string, name: string, kind: RackDevice['kind'], startU: number, heightU: number, powered = true): RackDevice => ({ id, name, kind, startU, heightU, powered });
@@ -11,8 +12,8 @@ export const devices: Record<string, RackDevice> = {
   'srv-db01': device('srv-db01', 'SRV-DB01 · máy chủ cơ sở dữ liệu · 2U', 'server', 5, 2),
   'sw-core': device('sw-core', 'SW-CORE · switch dữ liệu · 1U', 'switch', 22, 1),
   'sw-mgmt': device('sw-mgmt', 'SW-MGMT · switch quản trị · 1U', 'switch', 23, 1),
-  'pdu-a': device('pdu-a', 'PDU A · 12 ổ phía sau', 'pdu', 0, 0),
-  'pdu-b': device('pdu-b', 'PDU B · 12 ổ phía sau', 'pdu', 0, 0),
+  'pdu-a': device('pdu-a', `PDU A · ${PDU_OUTLET_COUNT} ổ phía sau`, 'pdu', 0, 0),
+  'pdu-b': device('pdu-b', `PDU B · ${PDU_OUTLET_COUNT} ổ phía sau`, 'pdu', 0, 0),
   'srv-app02': device('srv-app02', 'SRV-APP02 · server ứng dụng mới · 2U', 'server', 0, 2, false),
 };
 
@@ -33,7 +34,7 @@ export const ports: Record<string, Port> = {
 
 export const outlets: Record<string, Outlet> = {};
 for (const [prefix, label] of [['a', 'PDU A'], ['b', 'PDU B']] as const) {
-  for (let index = 1; index <= 12; index += 1) {
+  for (let index = 1; index <= PDU_OUTLET_COUNT; index += 1) {
     const id = `pdu-${prefix}-outlet-${index}`;
     outlets[id] = outlet(id, `${label} · ổ ${index}`, `pdu-${prefix}`, index);
   }

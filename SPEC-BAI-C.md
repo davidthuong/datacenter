@@ -155,9 +155,13 @@ Giao diện: mọi thao tác trên làm được trong 3D, có nút "Rút … ra
 
 #### Rack 42U (bổ sung 23/12/2026)
 
-Rack R01 cao 42U (73,5 in), đánh số U1–U42 từ dưới lên. Mọi thiết bị giữ nguyên U như trước (UPS U1–U2, DB01 U5–U6, FS01 U10–U11, SRV-APP02 lắp ở U14–U15, SW-CORE U22, SW-MGMT U23); PDU giữ nguyên kích thước và vị trí ổ. Cage nut đặt được ở U1–U42, ray 2U có U dưới từ 1 đến 41, switch lắp được ở mọi U trống từ 1 đến 42. Tiến độ đã lưu từ bản 24U phải chạy lại ra đúng trạng thái cũ (giữ nguyên khóa lưu).
+Rack R01 cao 42U (73,5 in), đánh số U1–U42 từ dưới lên. Mọi thiết bị giữ nguyên U như trước (UPS U1–U2, DB01 U5–U6, FS01 U10–U11, SRV-APP02 lắp ở U14–U15, SW-CORE U22, SW-MGMT U23); PDU cao suốt rack (xem mục "PDU cao suốt rack"). Cage nut đặt được ở U1–U42, ray 2U có U dưới từ 1 đến 41, switch lắp được ở mọi U trống từ 1 đến 42. Tiến độ đã lưu từ bản 24U phải chạy lại ra đúng trạng thái cũ (giữ nguyên khóa lưu).
 
 Giao diện: "Trước", "Sau", "Bên", "Toàn rack" thấy trọn rack; "Cận cảnh" vẫn ở tầm làm việc (thấy U14) và nút ↑/↓ đi được tới U1 và U42; đồng nghiệp cao cỡ người thật so với rack.
+
+#### PDU cao suốt rack (bổ sung 24/12/2026)
+
+Hai PDU chạy gần hết chiều cao 42U, mỗi thanh **24 ổ** đánh số 1–24 từ dưới lên. Ổ 1–12 giữ nguyên vị trí cũ (bước ổ 2,85 in), ổ 13–24 nối tiếp lên trên. Phiếu vẫn là ổ 7; bản lưu cũ mở lại đúng như trước. Ổ 13–24 dùng được như ổ 1–12 (cắm, rút, đổi trạng thái nguồn). PDU tháo ra đặt đứng trên sàn cạnh giá, không đè giá, rack, xe đẩy hay đồng nghiệp.
 
 #### Khu thao tác toàn màn hình (bổ sung 23/12/2026)
 

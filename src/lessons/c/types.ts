@@ -1,4 +1,6 @@
 export const RACK_HEIGHT_U = 42;
+export const PDU_OUTLET_COUNT = 24;
+export const PDU_OUTLET_PITCH = 2.85;
 
 export type ConsoleTarget = 'laptop' | 'server' | 'crash-cart';
 export type EndpointKind = 'network' | 'bmc' | 'psu';

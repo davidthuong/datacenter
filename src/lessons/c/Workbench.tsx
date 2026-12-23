@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { LessonTicket, LessonWorkbenchProps } from '../types';
 import { devicePowerState, fixtureOf, linkStatus } from './engine';
+import { PDU_OUTLET_COUNT } from './types';
 import type { Action, Cable, Outlet, Port, State } from './types';
 import { labelOptions, serverLabelOptions } from './scenario';
 import { TerminalPanel } from '../../shell/TerminalPanel';
@@ -95,8 +96,8 @@ function AccessibleCablingList({ state, selected, onTap, forceOpen = false }: { 
   const isFixtureAvailable = (deviceId: 'sw-core' | 'sw-mgmt' | 'pdu-a' | 'pdu-b') => fixtureOf(state, deviceId).position === 'in';
   const groups: Array<[string, string[]]> = [
     ['SRV-APP02', appCableIds as unknown as string[]],
-    ['PDU A', Array.from({ length: 12 }, (_, index) => `pdu-a-outlet-${index + 1}`)],
-    ['PDU B', Array.from({ length: 12 }, (_, index) => `pdu-b-outlet-${index + 1}`)],
+    ['PDU A', Array.from({ length: PDU_OUTLET_COUNT }, (_, index) => `pdu-a-outlet-${index + 1}`)],
+    ['PDU B', Array.from({ length: PDU_OUTLET_COUNT }, (_, index) => `pdu-b-outlet-${index + 1}`)],
     ['SW-MGMT', ['sw-mgmt-port-12', 'sw-mgmt-port-13', 'sw-mgmt-port-14']],
     ['SW-CORE', ['sw-core-port-24', 'sw-core-port-23', 'sw-core-port-25', 'sw-core-port-10', 'sw-core-port-11']],
     ['SRV-FS01', ['fs01-psu1', 'fs01-psu2', 'fs01-nic1-port']],

@@ -11,6 +11,7 @@ import {
   stagingLayoutBoxes,
   targetCenterInches,
 } from '../src/lessons/c/scene/geometry';
+import { PDU_LAYOUT_HEIGHT } from '../src/lessons/c/scene/cabling';
 
 describe('rack 3D geometry', () => {
   it('models a 42U rack with three EIA-310 holes per U', () => {
@@ -51,6 +52,16 @@ describe('rack 3D geometry', () => {
 
   it('keeps front-to-rear post spacing within two inches of server depth', () => {
     expect(Math.abs(Math.abs(postZ['front-left'] - postZ['rear-left']) - SERVER_DEPTH)).toBeLessThanOrEqual(2);
+  });
+
+  it('stands the full-height stored PDU strips on the floor, not through it', () => {
+    const pduBoxes = stagingLayoutBoxes('wide').filter((box) => box.id.startsWith('pdu-'));
+    expect(pduBoxes).toHaveLength(2);
+    for (const box of pduBoxes) {
+      expect(box.size.y).toBeCloseTo(PDU_LAYOUT_HEIGHT);
+      expect(box.center.y - box.size.y / 2).toBeGreaterThanOrEqual(0);
+      expect(box.center.y - box.size.y / 2).toBeLessThan(1);
+    }
   });
 
   it('keeps the shelf devices, rack, cart, and idle helper pairwise disjoint in both layouts', () => {

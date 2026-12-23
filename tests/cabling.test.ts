@@ -8,6 +8,8 @@ import {
   endpointHitAreasOverlap,
   endpointPosition,
   isRearEndpointVisible,
+  PDU_FIRST_OUTLET_Y,
+  PDU_OUTLET_COUNT,
   PDU_OUTLET_PITCH,
   routeAvoidsPortAreas,
   snapWithinHalfPitch,
@@ -20,6 +22,21 @@ describe('3D cabling geometry', () => {
     expect(new Set(positions).size).toBe(positions.length);
     expect(endpoints.filter((endpoint) => endpoint.deviceId === 'srv-app02')).toHaveLength(4);
     expect(endpoints.every((endpoint) => endpoint.pitch > 0)).toBe(true);
+  });
+
+  it('models two full-height 24-outlet PDUs while preserving outlets 1-12', () => {
+    const endpoints = allCablingEndpoints();
+    const pduA = endpoints.filter((endpoint) => endpoint.deviceId === 'pdu-a');
+    const pduB = endpoints.filter((endpoint) => endpoint.deviceId === 'pdu-b');
+    expect(PDU_OUTLET_COUNT).toBe(24);
+    expect(pduA).toHaveLength(PDU_OUTLET_COUNT);
+    expect(pduB).toHaveLength(PDU_OUTLET_COUNT);
+    const legacyBankSize = PDU_OUTLET_COUNT / 2;
+    expect(pduA.slice(0, legacyBankSize).map((endpoint) => endpoint.position.y)).toEqual(
+      Array.from({ length: legacyBankSize }, (_, index) => PDU_FIRST_OUTLET_Y + index * PDU_OUTLET_PITCH),
+    );
+    expect(pduA.at(-1)?.position.y).toBeCloseTo(PDU_FIRST_OUTLET_Y + (PDU_OUTLET_COUNT - 1) * PDU_OUTLET_PITCH);
+    expect(pduB.map((endpoint) => endpoint.position.y)).toEqual(pduA.map((endpoint) => endpoint.position.y));
   });
 
   it('only exposes rear endpoints from the rear camera', () => {
@@ -133,6 +150,21 @@ describe('3D cabling geometry', () => {
     expect(crossings).toEqual([]);
   });
 
+  it('routes every upper-bank outlet around all server sockets', () => {
+    const endpoints = allCablingEndpoints();
+    const byId = new Map(endpoints.map((endpoint) => [endpoint.id, endpoint]));
+    const serverPower = endpoints.filter((endpoint) => endpoint.kind === 'psu' && endpoint.deviceId.startsWith('srv-'));
+    for (const prefix of ['a', 'b'] as const) {
+      for (let index = PDU_OUTLET_COUNT / 2 + 1; index <= PDU_OUTLET_COUNT; index += 1) {
+        const outletId = `pdu-${prefix}-outlet-${index}`;
+        for (const server of serverPower) {
+          const outlet = byId.get(outletId)!;
+          expect(routeAvoidsPortAreas(cableRouteForEndpoints(server, outlet), endpoints, server.id, outlet.id)).toBe(true);
+        }
+      }
+    }
+  });
+
   it('keeps FS01 and DB01 routes off unrelated sockets after both devices move', () => {
     const endpoints = allCablingEndpoints(14, { fs01: 17, db01: 12 });
     const byId = new Map(endpoints.map((endpoint) => [endpoint.id, endpoint]));
@@ -166,6 +198,17 @@ describe('3D cabling geometry', () => {
     const pduLeg = route.find((point, index) => index > 0 && point.x === second.position.x && point.z < second.position.z);
     expect(pduLeg).toBeDefined();
     expect(pduLeg!.y).toBeCloseTo(second.position.y + PDU_OUTLET_PITCH / 2);
+    expect(routeAvoidsPortAreas(route, endpoints, first.id, second.id)).toBe(true);
+  });
+
+  it('uses the top-bank clearance lane for outlet 24 without crossing switch ports', () => {
+    const endpoints = allCablingEndpoints();
+    const first = endpoints.find((endpoint) => endpoint.id === 'srv-app02-psu1')!;
+    const second = endpoints.find((endpoint) => endpoint.id === `pdu-a-outlet-${PDU_OUTLET_COUNT}`)!;
+    const route = cableRouteForEndpoints(first, second);
+    const pduLeg = route.find((point, index) => index > 0 && point.x === second.position.x && point.z < second.position.z);
+    expect(pduLeg).toBeDefined();
+    expect(pduLeg!.y).toBeCloseTo(second.position.y - PDU_OUTLET_PITCH / 2);
     expect(routeAvoidsPortAreas(route, endpoints, first.id, second.id)).toBe(true);
   });
 });

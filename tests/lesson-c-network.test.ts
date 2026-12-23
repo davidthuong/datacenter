@@ -194,6 +194,20 @@ describe('Lesson C cabling and power', () => {
     expect(outletConnection(state, 'pdu-b-outlet-7')).toBe('srv-app02-psu2');
   });
 
+  it('accepts outlet 24 and gives it the same power semantics as outlet 7', () => {
+    const runPowerCycle = (outletId: string): Array<boolean | string | undefined> => {
+      let state = actions([...mount(14), { type: 'connect_cable', first: 'srv-app02-psu1', second: outletId }]);
+      const connected = outletConnection(state, outletId);
+      const feedReady = devicePowerState(state, 'srv-app02');
+      state = doAction(state, { type: 'press_power' });
+      const running = state.poweredOn;
+      state = doAction(state, { type: 'disconnect_cable', cableId: 'srv-app02-psu1' });
+      return [connected, feedReady, running, state.poweredOn, outletConnection(state, outletId)];
+    };
+    expect(runPowerCycle('pdu-a-outlet-24')).toEqual(runPowerCycle('pdu-a-outlet-7'));
+    expect(runPowerCycle('pdu-a-outlet-24')).toEqual(['srv-app02-psu1', true, true, false, undefined]);
+  });
+
   it('rejects a cable before the server is mounted', () => {
     const state = initial();
     const result = apply(state, { type: 'connect_cable', first: 'srv-app02-psu1', second: 'pdu-a-outlet-7' });

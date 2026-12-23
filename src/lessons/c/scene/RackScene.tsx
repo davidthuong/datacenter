@@ -24,6 +24,16 @@ import {
   isRearEndpointVisible,
   snapWithinHalfPitch,
   switchPortPosition,
+  PDU_BODY_CENTER_Y,
+  PDU_BODY_HEIGHT,
+  PDU_BOTTOM_SCREW_Y,
+  PDU_FIRST_OUTLET_Y,
+  PDU_OUTLET_COUNT,
+  PDU_LAYOUT_HEIGHT,
+  PDU_OUTLET_PITCH,
+  PDU_TARGET_HEIGHT,
+  PDU_TITLE_Y,
+  PDU_TOP_SCREW_Y,
   type CablingEndpoint,
 } from './cabling';
 
@@ -484,26 +494,26 @@ function addRackDevices(scene: THREE.Scene, targetMap: Map<string, THREE.Object3
     pdu.name = `device:${deviceId}`;
     pdu.userData.deviceId = deviceId;
     pdu.position.set(x, 0, postZ['rear-left'] - 0.5);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(3.2, 35, 0.7), standardMaterial(0x1e333b));
-    body.position.set(0, 20.5, 0);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(3.2, PDU_BODY_HEIGHT, 0.7), standardMaterial(0x1e333b));
+    body.position.set(0, PDU_BODY_CENTER_Y, 0);
     body.userData.chassis = true;
     pdu.add(body);
     const title = textSprite(name, '#7af0bd', 4.2, 0.68, false);
-    title.position.set(0, 38.35, -0.74);
+    title.position.set(0, PDU_TITLE_Y, -0.74);
     pdu.add(title);
-    for (let index = 0; index < 12; index += 1) {
+    for (let index = 0; index < PDU_OUTLET_COUNT; index += 1) {
       const outlet = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.78, 0.16), standardMaterial(COLORS.hole));
-      outlet.position.set(0, 3 + index * 2.85, -0.45);
+      outlet.position.set(0, PDU_FIRST_OUTLET_Y + index * PDU_OUTLET_PITCH, -0.45);
       pdu.add(outlet);
     }
     const topScrew = createScrew();
     topScrew.name = `${deviceId}-screw-top`;
-    topScrew.position.set(0, 37.2, -0.5);
+    topScrew.position.set(0, PDU_TOP_SCREW_Y, -0.5);
     topScrew.rotation.y = Math.PI;
     pdu.add(topScrew);
     const bottomScrew = createScrew();
     bottomScrew.name = `${deviceId}-screw-bottom`;
-    bottomScrew.position.set(0, 1.2, -0.5);
+    bottomScrew.position.set(0, PDU_BOTTOM_SCREW_Y, -0.5);
     bottomScrew.rotation.y = Math.PI;
     const foot = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.2, 0.7), standardMaterial(0x1e333b));
     foot.position.set(0, 1.9, 0);
@@ -511,15 +521,15 @@ function addRackDevices(scene: THREE.Scene, targetMap: Map<string, THREE.Object3
     pdu.add(bottomScrew);
     for (const side of ['top', 'bottom'] as const) {
       const clamp = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.3, 0.2), standardMaterial(COLORS.silver, { metalness: 0.55, roughness: 0.35 }));
-      clamp.position.set(0, side === 'top' ? 37.2 : 1.2, -0.3);
+      clamp.position.set(0, side === 'top' ? PDU_TOP_SCREW_Y : PDU_BOTTOM_SCREW_Y, -0.3);
       pdu.add(clamp);
       const target = transparentTarget(`${deviceId}:screw:${side}`, new THREE.BoxGeometry(3.6, 2.2, 1.8));
-      target.position.set(0, side === 'top' ? 37.2 : 1.1, -0.6);
+      target.position.set(0, side === 'top' ? PDU_TOP_SCREW_Y : PDU_BOTTOM_SCREW_Y - 0.1, -0.6);
       pdu.add(target);
       targetMap.set(`${deviceId}:screw:${side}`, target);
     }
-    const objectTarget = transparentTarget(`${deviceId}:object`, new THREE.BoxGeometry(4.2, 35.8, 1.6));
-    objectTarget.position.y = 20.5;
+    const objectTarget = transparentTarget(`${deviceId}:object`, new THREE.BoxGeometry(4.2, PDU_TARGET_HEIGHT, 1.6));
+    objectTarget.position.y = PDU_BODY_CENTER_Y;
     objectTarget.userData.draggable = `${deviceId}:object`;
     pdu.add(objectTarget);
     targetMap.set(`${deviceId}:object`, objectTarget);
@@ -541,7 +551,7 @@ function fixtureStagingSlot(deviceId: FixtureId): THREE.Vector3 {
 
 function fixtureGroupStagingPosition(deviceId: FixtureId): THREE.Vector3 {
   const slot = fixtureStagingSlot(deviceId);
-  return new THREE.Vector3(slot.x, deviceId.startsWith('pdu-') ? slot.y - 20.5 : slot.y, slot.z);
+  return new THREE.Vector3(slot.x, deviceId.startsWith('pdu-') ? slot.y - PDU_BODY_CENTER_Y : slot.y, slot.z);
 }
 
 function addStagingShelf(scene: THREE.Scene, interactionRoot: THREE.Group, targetMap: Map<string, THREE.Object3D>): void {
@@ -568,7 +578,7 @@ function addStagingShelf(scene: THREE.Scene, interactionRoot: THREE.Group, targe
   }
   for (const deviceId of FIXTURE_IDS) {
     const target = transparentTarget(`${deviceId}:table`, deviceId.startsWith('pdu-')
-      ? new THREE.BoxGeometry(4.4, 36, 2.2)
+      ? new THREE.BoxGeometry(4.4, PDU_LAYOUT_HEIGHT, 2.2)
       : new THREE.BoxGeometry(20.9, 2.4, 17.2));
     target.position.copy(fixtureStagingSlot(deviceId));
     interactionRoot.add(target);
@@ -1520,7 +1530,7 @@ function focusDeviceId(view: FocusView): string {
 function focusBounds(view: FocusView, serverY: number, serverZ = 0, serverX = 0): THREE.Box3 {
   if (view === 'pdu-a' || view === 'pdu-b') {
     const x = view === 'pdu-a' ? -11.9 : 11.9;
-    return new THREE.Box3(new THREE.Vector3(x - 2.8, 0.2, -16.3), new THREE.Vector3(x + 2.8, 39.1, -14.1));
+    return new THREE.Box3(new THREE.Vector3(x - 2.8, 0.2, -16.3), new THREE.Vector3(x + 2.8, PDU_TITLE_Y + 0.6, -14.1));
   }
   if (view === 'server-rear' || view === 'fs01-rear' || view === 'db01-rear') {
     const rearZ = serverZ - SERVER_DEPTH / 2 - 0.6;
@@ -1791,7 +1801,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
         : narrow && isHorizontalStrip
           ? Math.max(8, targetWidth / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.max(aspect, 0.1)) * 0.72)
           : isPdu
-            ? 55
+            ? Math.max(104, verticalFit) * 1.05
             : Math.max(14, verticalFit, horizontalFit) * 1.18;
       let targetX = center.x;
       if (narrow && view === 'sw-core' && !showEars) targetX = 4.8;
@@ -1988,7 +1998,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
           .map((u) => ({ u, position: fixtureRackPosition(fixtureId, u) }))
         : [{ position: fixtureRackPosition(fixtureId, 0) }];
       const nearest = candidates
-        .map((candidate) => ({ ...candidate, distance: Math.hypot(screenPoint(candidate.position.clone().add(fixtureId.startsWith('pdu-') ? new THREE.Vector3(0, 20.5, 0) : new THREE.Vector3()), camera, rect).x - point.x, screenPoint(candidate.position.clone().add(fixtureId.startsWith('pdu-') ? new THREE.Vector3(0, 20.5, 0) : new THREE.Vector3()), camera, rect).y - point.y) }))
+        .map((candidate) => ({ ...candidate, distance: Math.hypot(screenPoint(candidate.position.clone().add(fixtureId.startsWith('pdu-') ? new THREE.Vector3(0, PDU_BODY_CENTER_Y, 0) : new THREE.Vector3()), camera, rect).x - point.x, screenPoint(candidate.position.clone().add(fixtureId.startsWith('pdu-') ? new THREE.Vector3(0, PDU_BODY_CENTER_Y, 0) : new THREE.Vector3()), camera, rect).y - point.y) }))
         .sort((a, b) => a.distance - b.distance)[0];
       const ghost = sceneData.scene.getObjectByName('rack-ghost') as THREE.Group | undefined;
       const storage = screenPoint(fixtureStagingSlot(fixtureId), camera, rect);
@@ -2000,8 +2010,8 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
         : null;
       if (!ghost || !nearest) return;
       for (const child of [...ghost.children]) child.removeFromParent();
-      const position = nearest.position.clone().add(fixtureId.startsWith('pdu-') ? new THREE.Vector3(0, 20.5, 0) : new THREE.Vector3());
-      const geometry = fixtureId.startsWith('pdu-') ? new THREE.BoxGeometry(3.2, 35, 0.7) : new THREE.BoxGeometry(18.7, 1.63, 16);
+      const position = nearest.position.clone().add(fixtureId.startsWith('pdu-') ? new THREE.Vector3(0, PDU_BODY_CENTER_Y, 0) : new THREE.Vector3());
+      const geometry = fixtureId.startsWith('pdu-') ? new THREE.BoxGeometry(3.2, PDU_BODY_HEIGHT, 0.7) : new THREE.BoxGeometry(18.7, 1.63, 16);
       const mesh = new THREE.Mesh(geometry, basicMaterial(COLORS.mint, { transparent: true, opacity: 0.3, depthWrite: false }));
       mesh.position.copy(position);
       ghost.add(mesh);
@@ -2089,7 +2099,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
           const group = sceneData.fixtureDevices.get(drag.fixtureId);
           if (!group) return;
           const world = projectPointerToCarryPlane(point);
-          group.position.set(THREE.MathUtils.clamp(world.x, -58, 58), drag.fixtureId.startsWith('pdu-') ? THREE.MathUtils.clamp(world.y, 2, 42) - 20.5 : THREE.MathUtils.clamp(world.y, 2, 42), world.z);
+          group.position.set(THREE.MathUtils.clamp(world.x, -58, 58), drag.fixtureId.startsWith('pdu-') ? THREE.MathUtils.clamp(world.y, 2, RACK_HEIGHT_U * U_HEIGHT_INCHES) - PDU_BODY_CENTER_Y : THREE.MathUtils.clamp(world.y, 2, RACK_HEIGHT_U * U_HEIGHT_INCHES), world.z);
           group.userData.heldPosition = group.position.clone();
           updateCablingScene(sceneData, stateRef.current);
           updateFixtureGhost(drag.fixtureId, point);
@@ -2104,7 +2114,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
           if (!group) return;
           if (drag.mode === 'carry') {
             const world = projectPointerToCarryPlane(point);
-            group.position.set(THREE.MathUtils.clamp(world.x, -44, 44), THREE.MathUtils.clamp(world.y, 2, 42), world.z);
+            group.position.set(THREE.MathUtils.clamp(world.x, -44, 44), THREE.MathUtils.clamp(world.y, 2, RACK_HEIGHT_U * U_HEIGHT_INCHES), world.z);
             group.userData.heldPosition = group.position.clone();
             updateCablingScene(sceneData, stateRef.current);
             placeHelper(sceneData.helper, group.position, true);
@@ -2643,7 +2653,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     const sceneData = sceneDataRef.current;
     const focus = sceneData?.scene.userData.focusView as FocusView | null | undefined;
     if (axis === 'y') {
-      if (focus === 'pdu-a' || focus === 'pdu-b') orbitRef.current.targetY = THREE.MathUtils.clamp(orbitRef.current.targetY + delta, 3, 37);
+      if (focus === 'pdu-a' || focus === 'pdu-b') orbitRef.current.targetY = THREE.MathUtils.clamp(orbitRef.current.targetY + delta, PDU_FIRST_OUTLET_Y, PDU_TITLE_Y);
       else orbitRef.current.targetY = THREE.MathUtils.clamp(orbitRef.current.targetY + delta, 0, RACK_HEIGHT_U * U_HEIGHT_INCHES);
     } else {
       const limit = focus === 'server-rear' ? 7 : 6.4;

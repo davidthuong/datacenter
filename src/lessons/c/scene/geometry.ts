@@ -1,4 +1,5 @@
 import { RACK_HEIGHT_U } from '../types';
+import { PDU_LAYOUT_HEIGHT, PDU_STAGING_CENTER_Y } from './cabling';
 
 export { RACK_HEIGHT_U } from '../types';
 export const U_HEIGHT_INCHES = 1.75;
@@ -43,14 +44,15 @@ export const STAGING_SLOT_DATA = {
   'ups-01': { x: STAGING_SHELF.x, y: STAGING_SHELF.tierCentersY['ups-01'], z: STAGING_SHELF.z },
 } as const;
 
-// Switches sit on two extra tiers of the same shelf; the 35 in PDU strips stand
-// upright just left of it. Each value is the centre of the stored device.
+// Switches sit on two extra tiers of the same shelf; the full-height PDU
+// strips stand upright on the floor just left of it. Each value is the centre
+// of the stored device.
 export const STAGING_FIXTURE_SLOT_DATA = {
   // Their faces are flush with the front edge, or the tier above would hide them.
   'sw-core': { x: STAGING_SHELF.x, y: 16.9, z: STAGING_SHELF.z + 7 },
   'sw-mgmt': { x: STAGING_SHELF.x, y: 20.4, z: STAGING_SHELF.z + 7 },
-  'pdu-a': { x: -45.5, y: 18, z: STAGING_SHELF.z },
-  'pdu-b': { x: -50, y: 18, z: STAGING_SHELF.z },
+  'pdu-a': { x: -45.5, y: PDU_STAGING_CENTER_Y, z: STAGING_SHELF.z },
+  'pdu-b': { x: -50, y: PDU_STAGING_CENTER_Y, z: STAGING_SHELF.z },
 } as const;
 
 const RACK_AND_PDU_BOX: LayoutBox = {
@@ -79,8 +81,8 @@ export function stagingLayoutBoxes(layout: StagingLayout): LayoutBox[] {
     })),
     { id: 'sw-core', center: STAGING_FIXTURE_SLOT_DATA['sw-core'], size: { x: 19.2, y: 1.8, z: 17 } },
     { id: 'sw-mgmt', center: STAGING_FIXTURE_SLOT_DATA['sw-mgmt'], size: { x: 19.2, y: 1.8, z: 17 } },
-    { id: 'pdu-a', center: STAGING_FIXTURE_SLOT_DATA['pdu-a'], size: { x: 3.6, y: 35.2, z: 1.2 } },
-    { id: 'pdu-b', center: STAGING_FIXTURE_SLOT_DATA['pdu-b'], size: { x: 3.6, y: 35.2, z: 1.2 } },
+    { id: 'pdu-a', center: STAGING_FIXTURE_SLOT_DATA['pdu-a'], size: { x: 3.6, y: PDU_LAYOUT_HEIGHT, z: 1.2 } },
+    { id: 'pdu-b', center: STAGING_FIXTURE_SLOT_DATA['pdu-b'], size: { x: 3.6, y: PDU_LAYOUT_HEIGHT, z: 1.2 } },
   ];
 }
 
