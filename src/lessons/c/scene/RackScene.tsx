@@ -55,6 +55,16 @@ import {
   type FirstPersonPreset,
   type FirstPersonState,
 } from './first-person';
+import {
+  createArmWithHand,
+  createFirstPersonHands,
+  handToolForSelection,
+  poseFirstPersonHands,
+  reachProgress,
+  type FirstPersonHands,
+} from './hands';
+import { getServerModel, serverHeightInches, type ServerModelId } from '../../../equipment/server-catalog';
+import { buildServerMesh, type ServerMeshGroup } from '../../../equipment/server-mesh';
 
 type SelectedEndpoint = { id: string; label: string } | null;
 type ConnectedFocus = { cableId: string; label: string } | null;
@@ -99,6 +109,7 @@ type SceneData = {
   attachedRails: THREE.Group;
   nuts: THREE.Group;
   helper: THREE.Group;
+  hands: FirstPersonHands;
   serverDropTargets: THREE.Group;
 };
 
@@ -265,6 +276,10 @@ function serverCenterY(startU: number): number {
   return (startU - 1) * U_HEIGHT_INCHES + (SERVER_HEIGHT_U * U_HEIGHT_INCHES) / 2;
 }
 
+function deviceCenterY(startU: number, heightU: number): number {
+  return (startU - 1) * U_HEIGHT_INCHES + (heightU * U_HEIGHT_INCHES) / 2;
+}
+
 // A rail occupies only the lowest U of the device it carries (holes 1 and 3 of that U).
 function railCenterY(u: number): number {
   return (u - 0.5) * U_HEIGHT_INCHES;
@@ -362,28 +377,65 @@ function addRack(scene: THREE.Scene, interactionRoot: THREE.Group): void {
   interactionRoot.add(candidateTargets);
 }
 
+function createServerVisual(modelId: ServerModelId, displayName: string): ServerMeshGroup {
+  const model = getServerModel(modelId);
+  if (!model) throw new Error(`Unknown Nebula server model: ${modelId}`);
+  const visual = buildServerMesh(model, { name: `server-catalog:${displayName}` });
+  const powerButton = visual.getObjectByName('power-button');
+  if (powerButton) powerButton.visible = false;
+  for (const objectName of ['name-label', 'service-tag-tab']) {
+    const plate = visual.getObjectByName(objectName) as THREE.Mesh | undefined;
+    if (!plate) continue;
+    const materials = Array.isArray(plate.material) ? plate.material : [plate.material];
+    for (const material of materials) {
+      if (material instanceof THREE.MeshBasicMaterial || material instanceof THREE.MeshStandardMaterial) material.color.set(0x0a171d);
+    }
+  }
+  // The strip under the drive bays is the only free room for a name plate.
+  const label = textPlane(displayName, '#e7f8f2', model.heightU === 1 ? 0.5 : 0.82);
+  label.name = 'server-name-label';
+  label.position.set(-5.3, -serverHeightInches(model) / 2 + (model.heightU === 1 ? 0.3 : 0.5), SERVER_DEPTH / 2 + 0.34);
+  label.userData.detail = true;
+  label.userData.raycastable = false;
+  label.raycast = () => undefined;
+  label.renderOrder = 3;
+  visual.add(label);
+  return visual;
+}
+
 function addDevice(scene: THREE.Scene, name: string, u: number, heightU: number, color: number, kind: 'server' | 'switch' | 'ups', targetMap?: Map<string, THREE.Object3D>): THREE.Group {
   const group = new THREE.Group();
   const deviceId = name === 'SW-CORE' ? 'sw-core' : name === 'SW-MGMT' ? 'sw-mgmt' : name === 'SRV-FS01' ? 'srv-fs01' : name === 'SRV-DB01' ? 'srv-db01' : name === 'UPS' ? 'ups-01' : name.toLowerCase();
   group.name = `device:${deviceId}`;
   group.userData.deviceId = deviceId;
-  const height = heightU * U_HEIGHT_INCHES - 0.12;
   const deviceDepth = kind === 'switch' ? 16 : SERVER_DEPTH;
-  const body = new THREE.Mesh(new THREE.BoxGeometry(18.7, height, deviceDepth), standardMaterial(color));
-  body.userData.chassis = kind === 'server' || kind === 'switch' || kind === 'ups';
-  group.add(body);
-  const face = new THREE.Mesh(new THREE.BoxGeometry(18.4, height - 0.14, 0.16), standardMaterial(COLORS.chassisFace));
-  face.position.z = deviceDepth / 2 + 0.06;
-  group.add(face);
-  const bezel = new THREE.Mesh(new THREE.BoxGeometry(17.8, height - 0.32, 0.08), standardMaterial(kind === 'switch' ? 0x123a45 : 0x172b33));
-  bezel.position.z = deviceDepth / 2 + 0.18;
-  group.add(bezel);
-  for (let index = 0; index < (kind === 'switch' ? 12 : 4); index += 1) {
-    const led = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), standardMaterial(index % 3 === 0 ? COLORS.mint : COLORS.cyan, { emissive: index % 3 === 0 ? COLORS.mint : COLORS.cyan, emissiveIntensity: 0.4 }));
-    led.position.set(-7.3 + index * 1.2, 0, deviceDepth / 2 + 0.31);
-    group.add(led);
+  const serverModelId = kind === 'server'
+    ? heightU === 1 ? 'nebula-n1-general' : heightU === 2 ? 'nebula-n2-general' : heightU === 4 ? 'nebula-s4-storage' : null
+    : null;
+  const serverModel = serverModelId ? getServerModel(serverModelId) : undefined;
+  if (kind === 'server' && !serverModel) throw new Error(`No Nebula server model for ${heightU}U ${name}`);
+  const height = serverModel ? serverHeightInches(serverModel) : heightU * U_HEIGHT_INCHES - 0.12;
+
+  if (serverModel) {
+    group.add(createServerVisual(serverModel.id, name));
+  } else {
+    const body = new THREE.Mesh(new THREE.BoxGeometry(18.7, height, deviceDepth), standardMaterial(color));
+    body.userData.chassis = kind === 'switch' || kind === 'ups';
+    group.add(body);
+    const face = new THREE.Mesh(new THREE.BoxGeometry(18.4, height - 0.14, 0.16), standardMaterial(COLORS.chassisFace));
+    face.position.z = deviceDepth / 2 + 0.06;
+    group.add(face);
+    const bezel = new THREE.Mesh(new THREE.BoxGeometry(17.8, height - 0.32, 0.08), standardMaterial(kind === 'switch' ? 0x123a45 : 0x172b33));
+    bezel.position.z = deviceDepth / 2 + 0.18;
+    group.add(bezel);
+    for (let index = 0; index < (kind === 'switch' ? 12 : 4); index += 1) {
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), standardMaterial(index % 3 === 0 ? COLORS.mint : COLORS.cyan, { emissive: index % 3 === 0 ? COLORS.mint : COLORS.cyan, emissiveIntensity: 0.4 }));
+      led.position.set(-7.3 + index * 1.2, 0, deviceDepth / 2 + 0.31);
+      group.add(led);
+    }
   }
-  if (kind === 'server' || kind === 'ups') {
+
+  if (kind === 'ups') {
     for (let bay = 0; bay < 4; bay += 1) {
       const slot = new THREE.Mesh(new THREE.BoxGeometry(2.6, Math.min(0.55, height * 0.45), 0.1), standardMaterial(0x0a171d));
       slot.position.set(-6.4 + bay * 3.7, 0, deviceDepth / 2 + 0.3);
@@ -400,28 +452,40 @@ function addDevice(scene: THREE.Scene, name: string, u: number, heightU: number,
       group.add(earTarget);
       targetMap?.set(earTargetId, earTarget);
     }
+  } else if (kind === 'server') {
+    for (const x of [-9.8, 9.8]) {
+      const earTargetId = `${deviceId}:ear:${x < 0 ? 'left' : 'right'}`;
+      const earTarget = targetMesh(earTargetId, new THREE.BoxGeometry(1.5, 3.3, 1.6).translate(0, -0.875, 0), basicMaterial(0xffffff, { transparent: true, opacity: 0, depthWrite: false }));
+      earTarget.position.set(x, 0.875, deviceDepth / 2 + 0.5);
+      group.add(earTarget);
+      targetMap?.set(earTargetId, earTarget);
+    }
   }
+
   // The switches are mounted from the rear: their port face is flush with the rear posts.
   const groupZ = kind === 'switch' ? postZ['rear-left'] + deviceDepth / 2 : RACK_FRONT_Z - deviceDepth / 2;
-  group.position.set(0, serverCenterY(u), groupZ);
-  const label = textPlane(name, '#e7f8f2', heightU === 1 ? 0.8 : 0.95);
-  label.position.set(-6.9, heightU === 1 ? 0.3 : height / 2 - 0.6, deviceDepth / 2 + 0.42);
-  group.add(label);
-  if (kind === 'server' || kind === 'ups') {
+  group.position.set(0, kind === 'server' ? deviceCenterY(u, heightU) : serverCenterY(u), groupZ);
+  if (kind !== 'server') {
+    const label = textPlane(name, '#e7f8f2', heightU === 1 ? 0.8 : 0.95);
+    label.position.set(-6.9, heightU === 1 ? 0.3 : height / 2 - 0.6, deviceDepth / 2 + 0.42);
+    group.add(label);
+  }
+  if (kind === 'ups') {
     const rearFace = new THREE.Mesh(new THREE.BoxGeometry(18.3, height - 0.16, 0.14), standardMaterial(0x10252d));
     rearFace.position.z = -deviceDepth / 2 - 0.06;
     group.add(rearFace);
   }
   if (kind === 'server') {
+    const powerY = -height / 2 + 0.6;
     const powerButton = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.82, 0.2), standardMaterial(COLORS.amber, { roughness: 0.7 }));
     powerButton.name = `${deviceId}-power`;
-    powerButton.position.set(7.2, -0.5, deviceDepth / 2 + 0.42);
+    powerButton.position.set(7.2, powerY, deviceDepth / 2 + 0.42);
     powerButton.userData.rackAction = 'power';
     powerButton.userData.face = 1;
     powerButton.userData.deviceId = deviceId;
     group.add(powerButton);
     const powerLabel = textPlane('NÚT NGUỒN', '#1a1206', 0.5);
-    powerLabel.position.set(7.2, -0.5, deviceDepth / 2 + 0.55);
+    powerLabel.position.set(7.2, powerY, deviceDepth / 2 + 0.55);
     powerLabel.userData.rackAction = 'power';
     powerLabel.userData.face = 1;
     powerLabel.userData.deviceId = deviceId;
@@ -479,12 +543,12 @@ function addDevice(scene: THREE.Scene, name: string, u: number, heightU: number,
 function addRackDevices(scene: THREE.Scene, targetMap: Map<string, THREE.Object3D>): { movableDevices: Map<MovableDeviceId, THREE.Group>; fixtureDevices: Map<FixtureId, THREE.Group> } {
   const movableDevices = new Map<MovableDeviceId, THREE.Group>();
   const fixtureDevices = new Map<FixtureId, THREE.Group>();
-  for (const [name, u, color, kind, deviceId] of [
-    ['UPS', 1, 0x3e5960, 'ups', 'ups-01'],
-    ['SRV-DB01', 5, 0x304b58, 'server', 'srv-db01'],
-    ['SRV-FS01', 10, 0x304b58, 'server', 'srv-fs01'],
+  for (const [name, u, heightU, color, kind, deviceId] of [
+    ['UPS', 1, 2, 0x3e5960, 'ups', 'ups-01'],
+    ['SRV-DB01', 5, 2, 0x304b58, 'server', 'srv-db01'],
+    ['SRV-FS01', 10, 2, 0x304b58, 'server', 'srv-fs01'],
   ] as const) {
-    const group = addDevice(scene, name, u, 2, color, kind, targetMap);
+    const group = addDevice(scene, name, u, heightU, color, kind, targetMap);
     const targetId = `${deviceId}:object`;
     group.userData.draggable = targetId;
     // Wide enough to take in both ear plates: they are what a hand grabs first.
@@ -663,50 +727,8 @@ function addServerModel(scene: THREE.Scene, targetMap: Map<string, THREE.Object3
   server.name = 'device:srv-app02';
   server.userData.deviceId = 'srv-app02';
   server.userData.draggable = 'server:object';
-  const body = new THREE.Mesh(new THREE.BoxGeometry(18.6, 3.3, SERVER_DEPTH), standardMaterial(COLORS.chassis));
-  body.userData.draggable = 'server:object';
-  body.userData.chassis = true;
-  server.add(body);
-  const top = new THREE.Mesh(new THREE.BoxGeometry(18.2, 0.14, SERVER_DEPTH - 0.2), standardMaterial(0x739692, { metalness: 0.48, roughness: 0.5 }));
-  top.position.y = 1.71;
-  server.add(top);
-  const lidSeam = new THREE.Mesh(new THREE.BoxGeometry(17.65, 0.035, 0.08), standardMaterial(COLORS.chassisDark));
-  lidSeam.position.set(0, 1.79, SERVER_DEPTH / 2 - 0.72);
-  server.add(lidSeam);
-  for (let vent = 0; vent < 8; vent += 1) {
-    const slot = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.035, 1.7), standardMaterial(COLORS.chassisDark));
-    slot.position.set(2.2 + (vent % 4) * 0.48, 1.79, -2.9 + Math.floor(vent / 4) * 2.2);
-    server.add(slot);
-  }
-  const front = new THREE.Mesh(new THREE.BoxGeometry(18.35, 3.05, 0.16), standardMaterial(COLORS.chassisFace));
-  front.position.z = SERVER_DEPTH / 2 + 0.06;
-  server.add(front);
-  const bezel = new THREE.Mesh(new THREE.BoxGeometry(17.7, 2.72, 0.12), standardMaterial(0x10232b));
-  bezel.position.z = SERVER_DEPTH / 2 + 0.14;
-  server.add(bezel);
-  for (let bay = 0; bay < 6; bay += 1) {
-    const drive = new THREE.Mesh(new THREE.BoxGeometry(2.15, 1.0, 0.1), standardMaterial(0x071116));
-    drive.position.set(-6.1 + bay * 2.45, 0.28, SERVER_DEPTH / 2 + 0.2);
-    server.add(drive);
-    const latch = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.6, 0.08), standardMaterial(COLORS.postEdge));
-    latch.position.set(-6.1 + bay * 2.45 + 0.72, 0.28, SERVER_DEPTH / 2 + 0.25);
-    server.add(latch);
-  }
-  for (let vent = 0; vent < 11; vent += 1) {
-    const slot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.45, 0.1), standardMaterial(0x061016));
-    slot.position.set(5.1 + (vent % 6) * 0.38, -0.45 + Math.floor(vent / 6) * 0.55, SERVER_DEPTH / 2 + 0.2);
-    server.add(slot);
-  }
-  const name = textPlane('SRV-APP02', '#e7f8f2', 0.95);
-  name.position.set(-5.3, -1.05, SERVER_DEPTH / 2 + 0.3);
-  server.add(name);
-  for (const x of [-9.8, 9.8]) {
-    const ear = new THREE.Mesh(new THREE.BoxGeometry(1.2, 3.25, 0.34), standardMaterial(COLORS.silver, { metalness: 0.55, roughness: 0.35 }));
-    ear.position.set(x, 0, RACK_FRONT_Z + 0.45);
-    ear.userData.draggable = 'server:object';
-    ear.userData.chassis = true;
-    server.add(ear);
-  }
+  server.add(createServerVisual('nebula-n2-general', 'SRV-APP02'));
+
   const leftEar = targetMesh('ear:left', new THREE.BoxGeometry(1.5, 3.3, 1.6).translate(0, -0.875, 0), basicMaterial(0xffffff, { transparent: true, opacity: 0, depthWrite: false }));
   const rightEar = targetMesh('ear:right', new THREE.BoxGeometry(1.5, 3.3, 1.6).translate(0, -0.875, 0), basicMaterial(0xffffff, { transparent: true, opacity: 0, depthWrite: false }));
   leftEar.position.set(-9.9, 0.875, RACK_FRONT_Z + 0.5);
@@ -715,45 +737,16 @@ function addServerModel(scene: THREE.Scene, targetMap: Map<string, THREE.Object3
   targetMap.set('ear:left', leftEar);
   targetMap.set('ear:right', rightEar);
 
-  const rearPanel = new THREE.Mesh(new THREE.BoxGeometry(18.2, 3.0, 0.12), standardMaterial(0x152a32));
-  rearPanel.position.z = -SERVER_DEPTH / 2 - 0.06;
-  server.add(rearPanel);
-  for (const x of [-6.6, 6.6]) {
-    const psu = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.2, 0.22), standardMaterial(0x0a171d));
-    psu.position.set(x, 0, -SERVER_DEPTH / 2 - 0.18);
-    server.add(psu);
-  }
-  for (const x of [-1.8, 1.8]) {
-    const network = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.66, 0.18), standardMaterial(0x0a171d));
-    network.position.set(x, 0.72, -SERVER_DEPTH / 2 - 0.18);
-    server.add(network);
-  }
-  const strip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.65, SERVER_DEPTH - 0.3), standardMaterial(COLORS.silver));
-  strip.position.x = -9.1;
-  server.add(strip, strip.clone());
-  (server.children.at(-1) as THREE.Mesh).position.x = 9.1;
   const led = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), standardMaterial(COLORS.mint, { emissive: COLORS.mint, emissiveIntensity: 0.7 }));
   led.name = 'server-power-led';
   led.userData.serverLed = true;
-  led.position.set(7.2, -1.08, SERVER_DEPTH / 2 + 0.32);
+  led.position.set(5.35, -1.08, SERVER_DEPTH / 2 + 0.34);
   server.add(led);
-  const powerButton = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.12, 16), standardMaterial(COLORS.silver, { metalness: 0.7, roughness: 0.35 }));
-  powerButton.name = 'server-power-button';
-  powerButton.rotation.x = Math.PI / 2;
-  powerButton.position.set(7.2, -0.5, SERVER_DEPTH / 2 + 0.33);
-  server.add(powerButton);
 
   const dragTarget = transparentTarget('server:object', new THREE.BoxGeometry(20.9, 3.8, SERVER_DEPTH + 0.8));
   dragTarget.userData.draggable = 'server:object';
   server.add(dragTarget);
   targetMap.set('server:object', dragTarget);
-  server.traverse((node) => {
-    const mesh = node as THREE.Mesh;
-    if (!mesh.material) return;
-    mesh.material = Array.isArray(mesh.material)
-      ? mesh.material.map((material) => material.clone())
-      : mesh.material.clone();
-  });
   scene.add(server);
   return server;
 }
@@ -761,43 +754,46 @@ function addServerModel(scene: THREE.Scene, targetMap: Map<string, THREE.Object3
 function addHelper(): THREE.Group {
   const helper = new THREE.Group();
   helper.name = 'rack-helper';
-  const clothing = standardMaterial(0x3d8890);
-  const skin = standardMaterial(0xd9a184, { metalness: 0.04, roughness: 0.82 });
-  // The rack is measured in inches: make the colleague roughly 66 in tall,
-  // while keeping the hands at the U14 work zone used for the lift.
+  helper.userData.helperVisual = true;
+  const clothing = standardMaterial(0x3d8890, { roughness: 0.78 });
+  const skin = standardMaterial(0xb7d2ca, { metalness: 0.04, roughness: 0.82 });
+
+  // Keep the existing 66 in envelope: the tapered body reads as a person without
+  // changing the collision/layout measurements in geometry.ts.
   for (const x of [-2, 2]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(1.7, 24, 1.8), clothing);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 1.02, 24, 12), clothing);
+    leg.name = 'helper-leg';
     leg.position.set(x, 12, 0);
     helper.add(leg);
   }
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(6, 25, 3.6), clothing);
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 3.15, 25, 12), clothing);
+  torso.name = 'helper-tapered-torso';
   torso.position.y = 36.5;
   helper.add(torso);
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 4, 12), skin);
+  const shoulders = new THREE.Mesh(new THREE.CapsuleGeometry(3.1, 2.8, 8, 12), clothing);
+  shoulders.name = 'helper-shoulders';
+  shoulders.rotation.z = Math.PI / 2;
+  shoulders.position.y = 47;
+  helper.add(shoulders);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.2, 3.2, 12), skin);
   neck.position.y = 51;
   helper.add(neck);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(3.8, 18, 14), skin);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(3.55, 18, 14), skin);
+  head.name = 'helper-head';
   head.position.y = 56.5;
   helper.add(head);
-  // Upper arm and forearm run shoulder to elbow to hand, so the hands stay attached to the body.
-  const limb = (from: THREE.Vector3, to: THREE.Vector3): void => {
-    const span = to.clone().sub(from);
-    const bone = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, span.length(), 10), clothing);
-    bone.position.copy(from).addScaledVector(span, 0.5);
-    bone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), span.normalize());
-    helper.add(bone);
-  };
-  for (const x of [-3.6, 3.6]) {
+
+  // The shared arm/hand builder gives the colleague articulated hands and the
+  // first-person view the same visual language.
+  for (const x of [-3.1, 3.1]) {
     const shoulder = new THREE.Vector3(x, 46.5, 0);
-    const elbow = new THREE.Vector3(x, 32, -1);
-    const grip = new THREE.Vector3(x, 24.5, -8.5);
-    limb(shoulder, elbow);
-    limb(elbow, grip);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.9, 12, 8), skin);
-    hand.position.copy(grip);
-    helper.add(hand);
+    const grip = new THREE.Vector3(x * 1.08, 24.5, -8.5);
+    const arm = createArmWithHand(shoulder, grip, { sleeveColor: 0x3d8890, skinColor: 0xb7d2ca, scale: 1.8, handSide: x < 0 ? 1 : -1 });
+    arm.name = x < 0 ? 'helper-left-arm' : 'helper-right-arm';
+    helper.add(arm);
   }
-  addText(helper, 'HỖ TRỢ', [0, 64.5, 0], '#7af0bd', 4.2, 0.9);
+  const label = addText(helper, 'HỖ TRỢ', [0, 64.5, 0], '#7af0bd', 4.2, 0.9);
+  label.userData.helperVisual = true;
   return helper;
 }
 
@@ -810,6 +806,59 @@ function placeHelper(helper: THREE.Group, serverAt: THREE.Vector3, carrying: boo
     helper.position.copy(HELPER_IDLE);
     helper.rotation.y = -Math.PI / 2;
   }
+}
+
+const HELPER_CHEST_Y = 40;
+
+function setHelperOpacity(helper: THREE.Group, opacity: number): void {
+  // Called on every frame, so touch the materials only when the value changes.
+  if (helper.userData.opacity === opacity) return;
+  helper.userData.opacity = opacity;
+  helper.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.material) return;
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    materials.forEach((item) => {
+      const material = item as THREE.Material & { userData: Record<string, unknown> };
+      const solid = (material.userData.helperSolid ??= { transparent: material.transparent, opacity: material.opacity, depthWrite: material.depthWrite }) as { transparent: boolean; opacity: number; depthWrite: boolean };
+      Object.assign(material, opacity < 1
+        ? { transparent: true, opacity, depthWrite: false }
+        : solid);
+      material.needsUpdate = true;
+    });
+  });
+}
+
+function updateHelperDepth(sceneData: SceneData, camera: THREE.Camera, state: State): void {
+  if (!sceneData.helper.visible) return;
+  const activeDevice = activeInteractionDevice(state);
+  const activePosition = activeDevice === 'srv-app02'
+    ? sceneData.server.getWorldPosition(new THREE.Vector3())
+    : sceneData.movableDevices.get(activeDevice)?.getWorldPosition(new THREE.Vector3()) ?? HELPER_IDLE;
+  // Fade the colleague only while they stand on the line of sight, in front of the device.
+  const toHelper = sceneData.helper.getWorldPosition(new THREE.Vector3()).setY(HELPER_CHEST_Y).sub(camera.position);
+  const toTarget = activePosition.clone().sub(camera.position);
+  const blocking = toHelper.length() < toTarget.length() && toHelper.angleTo(toTarget) < 0.22;
+  const standing = sceneData.scene.userData.firstPersonMode === 'standing';
+  setHelperOpacity(sceneData.helper, standing && blocking ? 0.28 : 1);
+}
+
+function updateFirstPersonHands(sceneData: SceneData, state: State): void {
+  const userData = sceneData.scene.userData;
+  const mode = (userData.firstPersonMode as FirstPersonMode | undefined) ?? 'orbit';
+  const tool = typeof userData.handsTool === 'string' ? userData.handsTool : null;
+  const cableInHand = Boolean(userData.cableInHand);
+  const carrying = MOVABLE_DEVICE_IDS.some((deviceId) => mountOf(state, deviceId).position === 'held')
+    || FIXTURE_IDS.some((deviceId) => fixtureOf(state, deviceId).position === 'held');
+  const dialogOpen = typeof document !== 'undefined' && Boolean(document.querySelector('[role="dialog"]'));
+  poseFirstPersonHands(sceneData.hands, {
+    visible: mode === 'standing' && !dialogOpen,
+    viewportWidth: Number(userData.handsViewportWidth ?? 640),
+    pointerSide: Number(userData.handsPointerSide ?? 0),
+    carrying,
+    tool: handToolForSelection(tool, cableInHand),
+    reach: Number(userData.handsReach ?? 0),
+  });
 }
 
 function fixtureRackPosition(deviceId: FixtureId, startU: number): THREE.Vector3 {
@@ -1082,8 +1131,9 @@ function makeScene(): SceneData {
   const attachedRails = new THREE.Group();
   const nuts = new THREE.Group();
   const helper = new THREE.Group();
+  const hands = createFirstPersonHands();
   const serverDropTargets = new THREE.Group();
-  scene.add(attachedRails, nuts, helper, serverDropTargets);
+  scene.add(attachedRails, nuts, helper, hands.group, serverDropTargets);
   const server = addServerModel(scene, targetMap);
   addCablingScene(cablingGroup, endpointMap, server);
   scene.add(cablingGroup);
@@ -1100,7 +1150,7 @@ function makeScene(): SceneData {
   targetMap.set('server:front', serverFrontTarget);
   targetMap.set('server:rear', serverRearTarget);
   scene.add(interactionRoot);
-  return { scene, interactionRoot, targetMap, endpointMap, cablingGroup, server, movableDevices, fixtureDevices, attachedRails, nuts, helper, serverDropTargets };
+  return { scene, interactionRoot, targetMap, endpointMap, cablingGroup, server, movableDevices, fixtureDevices, attachedRails, nuts, helper, hands, serverDropTargets };
 }
 
 function createRail(side: RailSide, u: number, extended = false): THREE.Group {
@@ -1459,8 +1509,14 @@ const POST_TARGET = /(^|:)(nut|rail):/;
 
 // How far along the ray the first solid device surface is. A server faded for a post tool does not count.
 function chassisDistance(raycaster: THREE.Raycaster, targetMap: Map<string, THREE.Object3D>): number | null {
-  const bodies = ['server:object', 'srv-fs01:object', 'srv-db01:object', 'ups-01:object', ...FIXTURE_IDS.map((deviceId) => `${deviceId}:object`)]
-    .flatMap((id) => targetMap.get(id)?.parent?.children.filter((child) => child.userData.chassis && !((child as THREE.Mesh).material as THREE.Material).transparent) ?? []);
+  const bodies: THREE.Object3D[] = [];
+  for (const id of ['server:object', 'srv-fs01:object', 'srv-db01:object', 'ups-01:object', ...FIXTURE_IDS.map((deviceId) => `${deviceId}:object`)]) {
+    targetMap.get(id)?.parent?.traverse((child) => {
+      if (!child.userData.chassis) return;
+      const material = (child as THREE.Mesh).material as THREE.Material | undefined;
+      if (!material || !material.transparent) bodies.push(child);
+    });
+  }
   return raycaster.intersectObjects(bodies, false)[0]?.distance ?? null;
 }
 
@@ -1600,7 +1656,7 @@ function applyFocusVisibility(sceneData: SceneData, focus: FocusView | null): vo
   // raycast or leave a floating slab in the phone view.
   const allowedDeviceName = `device:${focusedDevice}`;
   for (const child of scene.children) {
-    if (child instanceof THREE.Light || child.name === 'rack-cabling' || child.name === allowedDeviceName) child.visible = true;
+    if (child instanceof THREE.Light || child.name === 'rack-cabling' || child.name === allowedDeviceName || child.name === 'rack-camera') child.visible = true;
     else child.visible = false;
   }
   interactionRoot.visible = true;
@@ -1661,6 +1717,9 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
   const heldKeysRef = useRef(new Set<string>());
   const movementFrameRef = useRef<number | null>(null);
   const movementLastTimeRef = useRef<number | null>(null);
+  const handsReachStartRef = useRef<number | null>(null);
+  const handsReachFrameRef = useRef<number | null>(null);
+  const handsPointerSideRef = useRef(0);
   const dragRef = useRef<DragState>(null);
   const toolRef = useRef<RackTool | null>(null);
   const [railDeviceChoice, setRailDeviceChoice] = useState<MovableDeviceId>('srv-app02');
@@ -1722,8 +1781,11 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     host.appendChild(renderer.domElement);
     rendererRef.current = renderer;
     const camera = new THREE.PerspectiveCamera(39, 1, 0.1, 440);
+    camera.name = 'rack-camera';
     cameraRef.current = camera;
     const sceneData = makeScene();
+    camera.add(sceneData.hands.group);
+    sceneData.scene.add(camera);
     sceneDataRef.current = sceneData;
     sceneData.scene.add(new THREE.HemisphereLight(0xd8fff5, 0x071116, 2.3));
     const key = new THREE.DirectionalLight(0xffffff, 3.8);
@@ -1736,7 +1798,42 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     rim.position.set(28, 34, 30);
     sceneData.scene.add(rim);
 
-    const render = () => renderer.render(sceneData.scene, camera);
+    const render = () => {
+      const start = handsReachStartRef.current;
+      sceneData.scene.userData.firstPersonMode = firstPersonModeRef.current;
+      sceneData.scene.userData.handsTool = toolRef.current;
+      sceneData.scene.userData.cableInHand = Boolean(cableDragRef.current);
+      sceneData.scene.userData.handsViewportWidth = host.clientWidth || 640;
+      sceneData.scene.userData.handsPointerSide = handsPointerSideRef.current;
+      sceneData.scene.userData.handsReach = start === null ? 0 : reachProgress(performance.now() - start);
+      updateFirstPersonHands(sceneData, stateRef.current);
+      updateHelperDepth(sceneData, camera, stateRef.current);
+      renderer.render(sceneData.scene, camera);
+    };
+    const updateHands = (now = performance.now()) => {
+      const start = handsReachStartRef.current;
+      sceneData.scene.userData.handsReach = start === null ? 0 : reachProgress(now - start);
+      updateFirstPersonHands(sceneData, stateRef.current);
+      updateHelperDepth(sceneData, camera, stateRef.current);
+    };
+    const animateHands = (now: number) => {
+      updateHands(now);
+      render();
+      if (handsReachStartRef.current !== null && now - handsReachStartRef.current < 190) {
+        handsReachFrameRef.current = requestAnimationFrame(animateHands);
+      } else {
+        handsReachStartRef.current = null;
+        handsReachFrameRef.current = null;
+        updateHands(now);
+      }
+    };
+    const pulseHands = () => {
+      if (firstPersonModeRef.current !== 'standing') return;
+      handsReachStartRef.current = performance.now();
+      if (handsReachFrameRef.current === null) handsReachFrameRef.current = requestAnimationFrame(animateHands);
+      updateHands();
+      render();
+    };
     const collisionBoxes = (): FirstPersonBox[] => {
       const boxes = defaultCollisionBoxes({ includeCart: true, includeShelf: Boolean(sceneData.scene.userData.stagingShelfVisible) });
       const cart = boxes.find((box) => box.id === 'cart');
@@ -1861,6 +1958,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       }
       sceneData.scene.userData.cameraZ = camera.position.z;
       updateCablingScene(sceneData, stateRef.current);
+      updateHands();
       render();
     };
     const focusCamera = (view: FocusView) => {
@@ -2164,6 +2262,8 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     };
     const move = (event: PointerEvent) => {
       const point = pointerCoordinates(event);
+      const rect = renderer.domElement.getBoundingClientRect();
+      handsPointerSideRef.current = THREE.MathUtils.clamp(((point.x - rect.left) / Math.max(rect.width, 1)) * 2 - 1, -1, 1);
       if (pointerMapRef.current.has(event.pointerId)) pointerMapRef.current.set(event.pointerId, point);
       if (pointerMapRef.current.size >= 2) {
         const points = [...pointerMapRef.current.values()];
@@ -2312,15 +2412,18 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       const endpointHit = !usableTool ? hitEndpoint(point) ?? nearestEndpoint(point) : null;
       if (endpointHit) {
         endpointTapRef.current(endpointHit);
+        pulseHands();
         dragRef.current = { kind: 'cable', endpointId: endpointHit, pointerId: event.pointerId, moved: false };
         cableDragRef.current = { endpointId: endpointHit, pointerId: event.pointerId };
         setCableInHand(endpointHit);
         hoverEndpointRef.current = endpointHit;
         setHoverEndpoint(endpointHit);
         renderer.domElement.setPointerCapture?.(event.pointerId);
+        render();
         return;
       }
       const special = usableTool ? null : hitSpecial(point);
+      if (usableTool || special || bodyTarget) pulseHands();
       press = special ? { special: special.action, deviceId: special.deviceId, pointerId: event.pointerId, x: event.clientX, y: event.clientY } : null;
       const rawTarget = hit(point, usableTool, false);
       const target = usableTool ? toolTarget : rawTarget;
@@ -2502,6 +2605,14 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     };
     const onResize = () => resize();
     const hostResizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(onResize);
+    const dialogObserver = typeof MutationObserver === 'undefined' ? null : new MutationObserver(() => {
+      const open = Boolean(document.querySelector('[role="dialog"]'));
+      if (open === dialogWasOpen) return;
+      dialogWasOpen = open;
+      render();
+    });
+    let dialogWasOpen = false;
+    if (dialogObserver && typeof document !== 'undefined') dialogObserver.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['role', 'class', 'aria-hidden'] });
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         if (guideOpenRef.current) { setGuideOpen(false); return; }
@@ -2645,7 +2756,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
         const narrow = canvasRect.width <= 600;
         const hitTargetsLargeEnough = !narrow || hitRects.every(([, rectangle]) => rectangle.right - rectangle.left >= 44 && rectangle.bottom - rectangle.top >= 44);
         const focusedDevice = sceneData.scene.userData.focusDeviceId as string | null | undefined;
-        const whitelist = !focusedDevice || sceneData.scene.children.every((child) => child instanceof THREE.Light || child.name === 'rack-cabling' || child.name === `device:${focusedDevice}` || !child.visible);
+        const whitelist = !focusedDevice || sceneData.scene.children.every((child) => child instanceof THREE.Light || child.name === 'rack-cabling' || child.name === 'rack-camera' || child.name === `device:${focusedDevice}` || !child.visible);
         const focusedEndpoints = focusedDevice ? endpoints.filter((endpoint) => endpoint.deviceId === focusedDevice) : [];
         const socketsReachable = focusedEndpoints.every((endpoint) => {
           const rectangle = endpointHitRects.get(endpoint.id);
@@ -2685,6 +2796,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       renderer.domElement.removeEventListener('wheel', wheel);
       window.removeEventListener('resize', onResize);
       hostResizeObserver?.disconnect();
+      dialogObserver?.disconnect();
       window.removeEventListener('pointermove', windowMove);
       window.removeEventListener('pointerup', windowUp);
       window.removeEventListener('pointercancel', windowUp);
@@ -2692,6 +2804,9 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onWindowBlur);
       stopMovement();
+      if (handsReachFrameRef.current !== null) cancelAnimationFrame(handsReachFrameRef.current);
+      handsReachFrameRef.current = null;
+      handsReachStartRef.current = null;
       sceneData.scene.traverse((node) => {
         const mesh = node as THREE.Mesh;
         mesh.geometry?.dispose();
