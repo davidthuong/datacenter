@@ -1,7 +1,9 @@
-import { SERVER_DEPTH as RACK_SERVER_DEPTH, EQUIPMENT_WIDTH_INCHES, U_HEIGHT_INCHES } from '../lessons/c/scene/geometry';
-
+// Keep the catalogue independent from the scene module so rear-port geometry cannot
+// become NaN through a geometry ↔ catalogue import cycle.
+export const EQUIPMENT_WIDTH_INCHES = 19;
+export const U_HEIGHT_INCHES = 1.75;
+export const SERVER_DEPTH = 28;
 export const EQUIPMENT_WIDTH = EQUIPMENT_WIDTH_INCHES;
-export const SERVER_DEPTH = RACK_SERVER_DEPTH;
 export const SERVER_GAP_INCHES = 0.12;
 export const SERVER_REAR_PORT_Z = -(SERVER_DEPTH / 2) - 0.2;
 

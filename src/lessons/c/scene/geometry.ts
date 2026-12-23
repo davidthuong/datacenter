@@ -44,6 +44,17 @@ export const STAGING_SLOT_DATA = {
   'ups-01': { x: STAGING_SHELF.x, y: STAGING_SHELF.tierCentersY['ups-01'], z: STAGING_SHELF.z },
 } as const;
 
+// Lesson D receiving tables: one low table per new machine, around the rack, so that
+// none of them hides another from above.
+export const DELIVERY_TABLE = { width: 20, depth: 30, topY: 10 } as const;
+const onDeliveryTable = (x: number, z: number, heightU: number) => ({ x, y: DELIVERY_TABLE.topY + (heightU * U_HEIGHT_INCHES - 0.12) / 2, z });
+export const DELIVERY_SLOT_DATA = {
+  'srv-bak01': onDeliveryTable(-32, 31, 4),
+  'srv-app03': onDeliveryTable(26, 31, 2),
+  'srv-web01': onDeliveryTable(-32, -31, 1),
+  'srv-web02': onDeliveryTable(26, -31, 1),
+} as const;
+
 // Switches sit on two extra tiers of the same shelf; the full-height PDU
 // strips stand upright on the floor just left of it. Each value is the centre
 // of the stored device.
@@ -83,11 +94,21 @@ export function stagingLayoutBoxes(layout: StagingLayout): LayoutBox[] {
     { id: 'sw-mgmt', center: STAGING_FIXTURE_SLOT_DATA['sw-mgmt'], size: { x: 19.2, y: 1.8, z: 17 } },
     { id: 'pdu-a', center: STAGING_FIXTURE_SLOT_DATA['pdu-a'], size: { x: 3.6, y: PDU_LAYOUT_HEIGHT, z: 1.2 } },
     { id: 'pdu-b', center: STAGING_FIXTURE_SLOT_DATA['pdu-b'], size: { x: 3.6, y: PDU_LAYOUT_HEIGHT, z: 1.2 } },
+    ...(['srv-bak01', 'srv-app03', 'srv-web01', 'srv-web02'] as const).map((deviceId) => ({
+      id: deviceId,
+      center: DELIVERY_SLOT_DATA[deviceId],
+      size: { x: 19.2, y: deviceId === 'srv-bak01' ? 7.0 : deviceId === 'srv-app03' ? 3.5 : 1.8, z: SERVER_DEPTH + 0.8 },
+    })),
   ];
 }
 
 export function holeHeightInches(u: number, hole: 1 | 2 | 3): number {
   return (u - 1) * U_HEIGHT_INCHES + EIA310_HOLE_OFFSETS_INCHES[hole];
+}
+
+/** Local vertical offset from a server's centre to the centre of its top U. */
+export function topUnitCenterOffsetInches(heightU: number): number {
+  return Math.max(0, heightU - 1) * U_HEIGHT_INCHES / 2;
 }
 
 export function holeSpacingInches(u1: number, hole1: 1 | 2 | 3, u2: number, hole2: 1 | 2 | 3): number {

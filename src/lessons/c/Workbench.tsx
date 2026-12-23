@@ -1,8 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { LessonTicket, LessonWorkbenchProps } from '../types';
+
+export type RackLessonVariant = 'c' | 'd';
 import { devicePowerState, fixtureOf, linkStatus } from './engine';
+import { devicePowerState as dDevicePowerState, linkStatus as dLinkStatus } from '../d/engine';
+import { cableLabelOptions as dCableLabelOptions, newServerLabelOptions as dServerLabelOptions, newServers as dServers } from '../d/scenario';
 import { PDU_OUTLET_COUNT } from './types';
-import type { Action, Cable, Outlet, Port, State } from './types';
+import type { Cable, Outlet, Port } from './types';
 import { labelOptions, serverLabelOptions } from './scenario';
 import { TerminalPanel } from '../../shell/TerminalPanel';
 
@@ -11,18 +15,20 @@ import { TicketPanel } from '../../shell/TicketPanel';
 
 type SelectedEndpoint = { id: string; label: string } | null;
 type PendingDisconnect = { cableId: string; label: string } | null;
-type PendingPowerOff = { deviceId: 'srv-fs01' | 'srv-db01'; label: string } | null;
+type PendingPowerOff = { deviceId: string; label: string } | null;
 type DrawerTab = 'ticket' | 'hints' | 'cabling' | 'bmc' | 'labels' | 'terminal';
 
 const appCableIds = ['srv-app02-psu1', 'srv-app02-psu2', 'srv-app02-bmc', 'srv-app02-nic1'] as const;
+const newServerIds = ['srv-bak01', 'srv-app03', 'srv-web01', 'srv-web02'] as const;
+const dCableIds = newServerIds.flatMap((id) => [`${id}-psu1`, `${id}-psu2`, `${id}-bmc`, `${id}-nic1`]);
 
-function endpointName(state: State, id: string): string {
+function endpointName(state: any, id: string): string {
   return state.ports[id]?.name ?? state.outlets[id]?.name ?? state.cables[id]?.name ?? id;
 }
 
-function connectionForEndpoint(state: State, endpointId: string): { cable: Cable; peerId: string } | undefined {
+function connectionForEndpoint(state: any, endpointId: string): { cable: Cable; peerId: string } | undefined {
   // Production NIC ports have a cable whose id differs from the port id.
-  const directCable = state.cables[endpointId] ?? Object.values(state.cables).find((cable) => cable.endpointId === endpointId);
+  const directCable = state.cables[endpointId] ?? (Object.values(state.cables) as Cable[]).find((cable) => cable.endpointId === endpointId);
   if (directCable?.connectedTo) return { cable: directCable, peerId: directCable.connectedTo };
   const port = state.ports[endpointId];
   const outlet = state.outlets[endpointId];
@@ -45,26 +51,27 @@ function isNetworkEndpoint(endpoint: Port | Outlet | Cable): boolean {
   return 'kind' in endpoint && endpoint.kind !== 'psu';
 }
 
-function endpointPowerReady(state: State, endpointId: string): boolean {
+function endpointPowerReady(state: any, endpointId: string, variant: RackLessonVariant = 'c'): boolean {
   const port = state.ports[endpointId];
   if (!port) return true;
   if (port.deviceId === 'srv-app02' && port.kind === 'network') return state.poweredOn;
-  return devicePowerState(state, port.deviceId);
+  return (variant === 'd' ? dDevicePowerState(state, port.deviceId) : devicePowerState(state, port.deviceId));
 }
 
-function endpointLinkUp(state: State, id: string, endpoint: Port | Outlet | Cable, connection: { cable: Cable; peerId: string } | undefined): boolean {
+function endpointLinkUp(state: any, id: string, endpoint: Port | Outlet | Cable, connection: { cable: Cable; peerId: string } | undefined, variant: RackLessonVariant = 'c'): boolean {
   if (!connection || !isNetworkEndpoint(endpoint)) return false;
   const endpointPortId = state.cables[id]?.endpointId ?? id;
-  return linkStatus(state, endpointPortId).up
-    && endpointPowerReady(state, connection.cable.endpointId)
-    && endpointPowerReady(state, connection.cable.connectedTo ?? connection.peerId);
+  const status = variant === 'd' ? dLinkStatus(state, endpointPortId) : linkStatus(state, endpointPortId);
+  return status.up
+    && endpointPowerReady(state, connection.cable.endpointId, variant)
+    && endpointPowerReady(state, connection.cable.connectedTo ?? connection.peerId, variant);
 }
 
 function PanelTitle({ eyebrow, title, action }: { eyebrow: string; title: string; action?: React.ReactNode }) {
   return <div className="panel-title"><div><span className="eyebrow">{eyebrow}</span><h2>{title}</h2></div>{action}</div>;
 }
 
-function TicketForm({ state, ticket, dispatch }: { state: State; ticket: LessonTicket; dispatch: (action: Action) => void }) {
+function TicketForm({ state, ticket, dispatch }: { state: any; ticket: LessonTicket; dispatch: (action: any) => void }) {
   const [notes, setNotes] = useState(state.ticket.notes);
   useEffect(() => setNotes(state.ticket.notes), [state.ticket.notes]);
   return <TicketPanel ticket={ticket}>
@@ -76,7 +83,7 @@ function TicketForm({ state, ticket, dispatch }: { state: State; ticket: LessonT
 }
 
 
-function EndpointButton({ state, id, onTap, selectedId }: { state: State; id: string; onTap: (id: string) => void; selectedId?: string }) {
+function EndpointButton({ state, id, onTap, selectedId, variant = 'c' }: { state: any; id: string; onTap: (id: string) => void; selectedId?: string; variant?: RackLessonVariant }) {
   const endpoint = state.ports[id] ?? state.outlets[id] ?? state.cables[id];
   if (!endpoint) return null;
   const connection = connectionForEndpoint(state, id);
@@ -84,7 +91,7 @@ function EndpointButton({ state, id, onTap, selectedId }: { state: State; id: st
   const detail = connection?.cable.label ?? state.cables[id]?.label ?? connectionLabel;
   const connected = Boolean(connection);
   const network = isNetworkEndpoint(endpoint);
-  const linkUp = network ? endpointLinkUp(state, id, endpoint, connection) : undefined;
+  const linkUp = network ? endpointLinkUp(state, id, endpoint, connection, variant) : undefined;
   const linkLabel = network ? `, ${linkUp ? 'có link' : 'không link'}` : '';
   const ledOn = linkUp ?? connected;
   return <button className={`endpoint-button ${connected ? 'endpoint-connected' : ''} ${network ? 'endpoint-network' : ''} ${selectedId === id ? 'endpoint-selected' : ''}`} type="button" onClick={() => onTap(id)} aria-label={`${endpoint.name}${connection ? `, đang nối ${connection.peerId ? endpointName(state, connection.peerId) : ''}` : ', đang trống'}${linkLabel}`}>
@@ -92,16 +99,17 @@ function EndpointButton({ state, id, onTap, selectedId }: { state: State; id: st
   </button>;
 }
 
-function AccessibleCablingList({ state, selected, onTap, forceOpen = false }: { state: State; selected: SelectedEndpoint; onTap: (id: string) => void; forceOpen?: boolean }) {
+function AccessibleCablingList({ state, selected, onTap, forceOpen = false, variant = 'c' }: { state: any; selected: SelectedEndpoint; onTap: (id: string) => void; forceOpen?: boolean; variant?: RackLessonVariant }) {
   const isFixtureAvailable = (deviceId: 'sw-core' | 'sw-mgmt' | 'pdu-a' | 'pdu-b') => fixtureOf(state, deviceId).position === 'in';
   const groups: Array<[string, string[]]> = [
     ['SRV-APP02', appCableIds as unknown as string[]],
     ['PDU A', Array.from({ length: PDU_OUTLET_COUNT }, (_, index) => `pdu-a-outlet-${index + 1}`)],
     ['PDU B', Array.from({ length: PDU_OUTLET_COUNT }, (_, index) => `pdu-b-outlet-${index + 1}`)],
-    ['SW-MGMT', ['sw-mgmt-port-12', 'sw-mgmt-port-13', 'sw-mgmt-port-14']],
-    ['SW-CORE', ['sw-core-port-24', 'sw-core-port-23', 'sw-core-port-25', 'sw-core-port-10', 'sw-core-port-11']],
+    ['SW-MGMT', ['sw-mgmt-port-12', 'sw-mgmt-port-13', 'sw-mgmt-port-14', ...(variant === 'd' ? ['sw-mgmt-port-15', 'sw-mgmt-port-16', 'sw-mgmt-port-17', 'sw-mgmt-port-18', 'sw-mgmt-port-19'] : [])]],
+    ['SW-CORE', ['sw-core-port-24', 'sw-core-port-23', 'sw-core-port-25', 'sw-core-port-10', 'sw-core-port-11', ...(variant === 'd' ? ['sw-core-port-12', 'sw-core-port-13', 'sw-core-port-14', 'sw-core-port-15', 'sw-core-port-16'] : [])]],
     ['SRV-FS01', ['fs01-psu1', 'fs01-psu2', 'fs01-nic1-port']],
     ['SRV-DB01', ['db01-psu1', 'db01-psu2', 'db01-nic1-port']],
+    ...(variant === 'd' ? newServerIds.map((id) => [dServers[id].name.split(' · ')[0], dCableIds.filter((cableId) => cableId.startsWith(`${id}-`))] as [string, string[]]) : []),
   ];
   return <details className="panel accessible-cabling-list" open={forceOpen || undefined}>
     <summary className="button button-quiet" role="button" aria-label="Mở cổng và ổ cắm">Mở cổng và ổ cắm</summary>
@@ -109,20 +117,23 @@ function AccessibleCablingList({ state, selected, onTap, forceOpen = false }: { 
       {groups.map(([title, ids]) => {
         const fixtureId = title === 'SW-CORE' ? 'sw-core' : title === 'SW-MGMT' ? 'sw-mgmt' : title === 'PDU A' ? 'pdu-a' : title === 'PDU B' ? 'pdu-b' : null;
         const visibleIds = fixtureId && !isFixtureAvailable(fixtureId) ? [] : ids;
-        return <section key={title} className="device-group"><h3>{title}</h3><div className="endpoint-list">{visibleIds.map((id) => <EndpointButton key={id} state={state} id={id} onTap={onTap} selectedId={selected?.id} />)}</div></section>;
+        return <section key={title} className="device-group"><h3>{title}</h3><div className="endpoint-list">{visibleIds.map((id) => <EndpointButton key={id} state={state} id={id} onTap={onTap} selectedId={selected?.id} variant={variant} />)}</div></section>;
       })}
     </div>
   </details>;
 }
 
-function LabelPanel({ state, dispatch }: { state: State; dispatch: (action: Action) => void }) {
+function LabelPanel({ state, dispatch, variant = 'c' }: { state: any; dispatch: (action: any) => void; variant?: RackLessonVariant }) {
+  const ids = variant === 'd' ? dCableIds : [...appCableIds];
+  const labelSets: Record<string, string[]> = variant === 'd' ? dCableLabelOptions : Object.fromEntries(ids.map((id) => [id, labelOptions]));
+  const serverIds = variant === 'd' ? newServerIds : [];
   return <section className="panel labels-panel"><PanelTitle eyebrow="HỒ SƠ CÁP" title="Nhãn sau khi lắp" /><div className="label-form">
-    {appCableIds.map((id) => <label key={id} htmlFor={`label-${id}`}>{state.cables[id].name}<select id={`label-${id}`} value={state.cables[id].label ?? ''} onChange={(event) => dispatch({ type: 'select_cable_label', cableId: id, label: event.target.value })}><option value="">Chọn nhãn…</option>{labelOptions.map((option) => <option key={option} value={option}>{option}</option>)}</select></label>)}
-    <label htmlFor="server-label">Nhãn tên trên server<select id="server-label" value={state.labels.server ?? ''} onChange={(event) => dispatch({ type: 'select_server_label', label: event.target.value })}><option value="">Chọn nhãn…</option>{serverLabelOptions.map((option) => <option key={option} value={option}>{option}</option>)}</select></label>
+    {ids.map((id) => <label key={id} htmlFor={`label-${id}`}>{state.cables[id]?.name}<select id={`label-${id}`} value={state.cables[id]?.label ?? ''} onChange={(event) => dispatch({ type: 'select_cable_label', cableId: id, label: event.target.value })}><option value="">Chọn nhãn…</option>{labelSets[id]?.map((option: string) => <option key={option} value={option}>{option}</option>)}</select></label>)}
+    {variant === 'd' ? serverIds.map((id) => <label key={id} htmlFor={`server-label-${id}`}>{dServers[id].name.split(' · ')[0]}<select id={`server-label-${id}`} value={state.labels[id] ?? ''} onChange={(event) => dispatch({ type: 'select_server_label', deviceId: id, label: event.target.value })}><option value="">Chọn nhãn…</option>{dServerLabelOptions[id].map((option) => <option key={option} value={option}>{option}</option>)}</select></label>) : <label htmlFor="server-label">Nhãn tên trên server<select id="server-label" value={state.labels.server ?? ''} onChange={(event) => dispatch({ type: 'select_server_label', label: event.target.value })}><option value="">Chọn nhãn…</option>{serverLabelOptions.map((option) => <option key={option} value={option}>{option}</option>)}</select></label>}
   </div></section>;
 }
 
-function CrashCart({ state, dispatch, panelRef, focusToken, onClose }: { state: State; dispatch: (action: Action) => void; panelRef: React.RefObject<HTMLElement | null>; focusToken: number; onClose?: () => void }) {
+function CrashCart({ state, dispatch, panelRef, focusToken, onClose }: { state: any; dispatch: (action: any) => void; panelRef: React.RefObject<HTMLElement | null>; focusToken: number; onClose?: () => void }) {
   const [ip, setIp] = useState('');
   const [gateway, setGateway] = useState('');
   const ipRef = useRef<HTMLInputElement>(null);
@@ -148,7 +159,7 @@ function PowerOffDialog({ pending, onCancel, onConfirm }: { pending: PendingPowe
   return <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Xác nhận tắt nguồn"><div className="confirm-modal"><span className="modal-mark">!</span><h2>Xác nhận tắt nguồn</h2><p>Bạn sắp tắt {pending.label}. Thao tác này sẽ được ghi nhận trong mô phỏng.</p><div className="modal-actions"><button className="button button-quiet" type="button" onClick={onCancel}>Hủy</button><button className="button button-danger" type="button" onClick={onConfirm}>Xác nhận tắt</button></div></div></div>;
 }
 
-export default function LessonCWorkbench({ state, prompt, feedback, ticket, dispatch, command, onRequestReset, fullscreen = false, onToggleFullscreen, onBackToLessons, hintContent }: LessonWorkbenchProps<State, Action>) {
+export default function LessonCWorkbench({ state, prompt, feedback, ticket, dispatch, command, onRequestReset, fullscreen = false, onToggleFullscreen, onBackToLessons, hintContent, variant = 'c' }: LessonWorkbenchProps<any, any> & { variant?: RackLessonVariant }) {
   const [selected, setSelected] = useState<SelectedEndpoint>(null);
   const [connectedFocus, setConnectedFocus] = useState<{ cableId: string; label: string } | null>(null);
   const [pendingDisconnect, setPendingDisconnect] = useState<PendingDisconnect>(null);
@@ -201,8 +212,9 @@ export default function LessonCWorkbench({ state, prompt, feedback, ticket, disp
       connectedFocus={connectedFocus ? { cableId: connectedFocus.cableId, label: connectedFocus.label } : null}
       onEndpointTap={handleEndpointTap}
       onPower={(deviceId) => {
-        if (deviceId === 'srv-fs01' || deviceId === 'srv-db01') {
-          if (devicePowerState(state, deviceId)) setPendingPowerOff({ deviceId, label: deviceId === 'srv-fs01' ? 'SRV-FS01' : 'SRV-DB01' });
+        if (deviceId && (deviceId === 'srv-fs01' || deviceId === 'srv-db01' || (variant === 'd' && deviceId.startsWith('srv-')))) {
+          const powered = variant === 'd' ? dDevicePowerState(state, deviceId) : devicePowerState(state, deviceId);
+          if (powered) setPendingPowerOff({ deviceId, label: state.devices[deviceId]?.name?.split(' · ')[0] ?? deviceId });
           else dispatch({ type: 'press_power', deviceId });
         } else {
           dispatch({ type: state.poweredOn ? 'power_off' : 'press_power' });
@@ -212,6 +224,7 @@ export default function LessonCWorkbench({ state, prompt, feedback, ticket, disp
       onRequestDisconnect={(cableId) => requestDisconnect(cableId)}
       onClearEndpointSelection={() => { setSelected(null); setConnectedFocus(null); }}
       onAction={dispatch}
+      variant={variant}
       onShowTicket={() => fullscreen ? openDrawer('ticket') : ticketRef.current?.scrollIntoView({ block: 'nearest' })}
       onEscape={handleEscape}
       fullscreen={fullscreen}
@@ -230,9 +243,9 @@ export default function LessonCWorkbench({ state, prompt, feedback, ticket, disp
     <div className="c-drawer-body">
       {drawerPanel('ticket', <section ref={ticketRef}><TicketForm state={state} ticket={shellTicket} dispatch={dispatch} /></section>)}
       {fullscreen ? drawerPanel('hints', <div className="c-drawer-hints">{hintContent ?? <p className="muted-note">Không có gợi ý.</p>}</div>) : null}
-      {drawerPanel('cabling', <><div className="c-below-scene-heading"><div><span className="eyebrow">CHẶNG 2 · MẶT SAU 3D</span><h2>Đi dây và cấu hình</h2></div></div><AccessibleCablingList state={state} selected={selected} onTap={handleEndpointTap} forceOpen /></>)}
+      {drawerPanel('cabling', <><div className="c-below-scene-heading"><div><span className="eyebrow">CHẶNG 2 · MẶT SAU 3D</span><h2>Đi dây và cấu hình</h2></div></div><AccessibleCablingList state={state} selected={selected} onTap={handleEndpointTap} forceOpen variant={variant} /></>)}
       {drawerPanel('bmc', <>{fullscreen && !crashCartPlugged ? <p className="c-drawer-note">Chưa cắm màn hình tại chỗ vào server.</p> : null}<CrashCart state={state} dispatch={dispatch} panelRef={crashCartPanelRef} focusToken={crashCartFocusToken} onClose={closeDrawer} /></>)}
-      {drawerPanel('labels', <div className="c-secondary-grid"><LabelPanel state={state} dispatch={dispatch} /></div>)}
+      {drawerPanel('labels', <div className="c-secondary-grid"><LabelPanel state={state} dispatch={dispatch} variant={variant} /></div>)}
       {drawerPanel('terminal', <div className="c-terminal-grid"><TerminalPanel helpText={<><code>server</code> chuyển sang console SRV-APP02; <code>laptop</code> chuyển về laptop quản trị.</>} prompt={prompt} onCommand={command} quickCommands={['help', 'server', 'laptop', 'ping ']} /></div>)}
     </div>
     {fullscreen ? <div className="c-drawer-footer"><button className="button button-quiet" type="button" onClick={onRequestReset}>Làm lại từ đầu</button></div> : null}

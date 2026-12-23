@@ -1,24 +1,26 @@
 import { RACK_HEIGHT_U } from '../types';
-import type { Action, FixtureId, FixtureSide } from '../types';
+import type { FixtureId, FixtureSide } from '../types';
+import type { NewServerId } from '../../d/scenario';
 
 export type RackTool = 'cage-nut' | 'rail-left' | 'rail-right' | 'screwdriver' | 'remove' | 'helper' | 'server';
 
-const devicePrefix = /^(srv-app02|srv-fs01|srv-db01|ups-01):/;
+const devicePrefix = /^(srv-app02|srv-fs01|srv-db01|ups-01|srv-bak01|srv-app03|srv-web01|srv-web02):/;
 const fixtureScrewTarget = /^(sw-core|sw-mgmt|pdu-a|pdu-b):screw:(left|right|top|bottom)$/;
 const fixturePrefix = /^(sw-core|sw-mgmt|pdu-a|pdu-b):/;
-const nutTarget = /^(?:(srv-fs01|srv-db01|ups-01):)?nut:(front-left|front-right|rear-left|rear-right):(\d+):([123])$/;
-const railTarget = /^(?:(srv-fs01|srv-db01|ups-01):)?rail:(left|right):(\d+)$/;
-const earTarget = /^(?:(srv-fs01|srv-db01|ups-01):)?ear:(left|right)$/;
-const deviceServerTarget = /^(srv-app02|srv-fs01|srv-db01|ups-01):(rails|front|rear)$/;
+const devicePattern = '(srv-app02|srv-fs01|srv-db01|ups-01|srv-bak01|srv-app03|srv-web01|srv-web02)';
+const nutTarget = new RegExp(`^(?:${devicePattern}:)?nut:(front-left|front-right|rear-left|rear-right):(\\d+):([123])$`);
+const railTarget = new RegExp(`^(?:${devicePattern}:)?rail:(left|right):(\\d+)$`);
+const earTarget = new RegExp(`^(?:${devicePattern}:)?ear:(left|right)$`);
+const deviceServerTarget = new RegExp(`^${devicePattern}:(rails|front|rear)$`);
 
-type DeviceId = 'srv-app02' | 'srv-fs01' | 'srv-db01' | 'ups-01';
+type DeviceId = 'srv-app02' | 'srv-fs01' | 'srv-db01' | 'ups-01' | NewServerId;
 
 function targetDevice(match: RegExpMatchArray | null): DeviceId | undefined {
   const value = match?.[1];
   return value && devicePrefix.test(`${value}:`) ? value as DeviceId : undefined;
 }
 
-export function actionForDrop(tool: RackTool, target: string, activeDevice: DeviceId = 'srv-app02'): Action | null {
+export function actionForDrop(tool: RackTool, target: string, activeDevice: string = 'srv-app02'): any {
   const fixtureScrew = target.match(fixtureScrewTarget);
   if ((tool === 'screwdriver' || tool === 'remove') && fixtureScrew) {
     const deviceId = fixtureScrew[1] as FixtureId;
@@ -57,7 +59,7 @@ export function actionForDrop(tool: RackTool, target: string, activeDevice: Devi
   return null;
 }
 
-export function chooseRailAttachDevice(action: Action, selected: DeviceId | undefined, candidates: DeviceId[]): Action {
+export function chooseRailAttachDevice(action: any, selected: string | undefined, candidates: string[]): any {
   if (action.type !== 'attach_rail' || candidates.length === 0) return action;
   const deviceId = selected && candidates.includes(selected) ? selected : candidates[0];
   return { ...action, deviceId };
@@ -72,13 +74,13 @@ export function isFixtureTarget(id: string): boolean {
   return fixturePrefix.test(id);
 }
 
-export function usableRackTool(tool: RackTool | null, target: string | null, activeDevice: DeviceId = 'srv-app02'): RackTool | null {
+export function usableRackTool(tool: RackTool | null, target: string | null, activeDevice: string = 'srv-app02'): RackTool | null {
   return tool && target && actionForDrop(tool, target, activeDevice) ? tool : null;
 }
 
 type ServerDropTarget = 'cart' | 'rails';
 
-export function nearestServerDropAction(anchors: Array<{ target: ServerDropTarget; distance: number }>): Action | null {
+export function nearestServerDropAction(anchors: Array<{ target: ServerDropTarget; distance: number }>): any {
   const nearest = anchors
     .filter((anchor) => Number.isFinite(anchor.distance))
     .sort((first, second) => first.distance - second.distance)[0];
