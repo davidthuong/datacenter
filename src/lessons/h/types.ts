@@ -30,15 +30,39 @@ export interface InstallerState {
   failure: 'read-error' | 'media-lost' | null;
 }
 
+/** The data array has one partition; the system disk has three. */
+export type PartitionId = 'data' | 'efi' | 'boot' | 'root';
+
+/** Mounted file systems in mount order; a later mount hides an earlier one on the same directory. */
 export interface Mount {
-  source: 'data';
+  source: PartitionId;
   target: string;
   readOnly: boolean;
 }
 
+export interface NewSnapshot {
+  time: string;
+  clients: number;
+}
+
+export interface Repository {
+  oldSnapshots: number;
+  newSnapshots: NewSnapshot[];
+  /** Total number of snapshots when `nebula-backup check` last passed. */
+  checkedAt: number | null;
+}
+
 export interface BackupConfig {
   repo: string;
+  schedule: string;
   clients: string[];
+}
+
+/** What the running service uses. The repository is pinned to a volume when the service starts. */
+export interface LoadedBackupConfig extends BackupConfig {
+  volume: VolumeId;
+  /** Key in `repositories` of that volume. */
+  repositoryPath: string;
 }
 
 export interface BackupService {
@@ -46,7 +70,7 @@ export interface BackupService {
   enabled: boolean;
   status: 'inactive' | 'active' | 'failed';
   /** Configuration read when the service last started, not the file on disk. */
-  loaded: BackupConfig | null;
+  loaded: LoadedBackupConfig | null;
   failure: string | null;
 }
 
@@ -65,26 +89,22 @@ export interface InstalledSystem {
   /** Files on the system volume, by absolute path. Directories are listed too. */
   files: Record<string, string | null>;
   mounts: Mount[];
+  /** Repositories created on the system volume, by absolute path. */
+  repositories: Record<string, Repository>;
   service: BackupService;
   lastBoot: BootReport | null;
   configChangedSinceBoot: boolean;
   checkedSinceBoot: boolean;
 }
 
-export interface NewSnapshot {
-  time: string;
-  clients: number;
-}
-
 export interface DataVolume {
-  /** False once the array has been overwritten or its repository deleted. */
-  intact: boolean;
   filesystem: 'xfs' | 'ext4' | null;
   uuid: string | null;
   label: string | null;
+  /** Files by path from the root of the volume, for example `/config/nebula-backup.yml`. */
   files: Record<string, string | null>;
-  newSnapshots: NewSnapshot[];
-  checkedSnapshots: number | null;
+  /** The original repository is `/repo` with 42 old snapshots. */
+  repositories: Record<string, Repository>;
 }
 
 export type Session =

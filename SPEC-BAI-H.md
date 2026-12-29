@@ -2,6 +2,8 @@
 
 Nguồn chuẩn cho phần code của bài H. Bài A–G giữ nguyên hành vi, chấm điểm và tiến độ đã lưu. Bài H không dùng rack 3D và không dùng engine của bài khác.
 
+**Luật `ok`** (khung chung bỏ mọi thay đổi khi `ok: false`): thao tác hoặc lệnh đúng cú pháp là `ok: true`, kể cả khi kết quả xấu (cài hỏng ở 63%, dịch vụ `failed`, `mount -a` gắn được một nửa, SSH bị từ chối vì khoá đổi). `ok: false` chỉ dành cho: sai cú pháp, lệnh chưa mô phỏng, file/máy không tồn tại, thiếu quyền, và thao tác không áp dụng được lúc này.
+
 Lõi mô phỏng là TypeScript thuần: không ngẫu nhiên, không đồng hồ thật, `apply` không sửa state đầu vào. Chữ cho người học là tiếng Việt; thông báo của lệnh Linux thật giữ tiếng Anh như thật.
 
 ## Tình huống
@@ -27,7 +29,7 @@ Riêng SRV-BACKUP01:
 - Hệ điều hành: Nebula Linux 12.4 x86_64. Kho tải: `http://mirror.nebula.lan/iso/`.
 - Volume RAID: VD 0 tên DATA, RAID 6, 39,9 TB. VD 1 tên OS, RAID 1, 480 GB.
 - DATA: phân vùng xfs, gắn tại `/srv/backup`.
-- Dịch vụ `nebula-backup`, cấu hình `/etc/nebula-backup/nebula-backup.yml`. Bản lưu cấu hình nằm trên DATA, tại `config/nebula-backup.yml`.
+- Dịch vụ `nebula-backup`: kho `/srv/backup/repo`, lịch 02:00, sáu máy `srv-fs01`, `srv-db01`, `srv-app02`, `srv-app03`, `srv-web01`, `srv-web02`. Cấu hình `/etc/nebula-backup/nebula-backup.yml`. Bản lưu cấu hình nằm trên DATA, tại `config/nebula-backup.yml`.
 
 ## Trạng thái ban đầu
 - SRV-BACKUP01 đang bật, màn hình đứng ở "không tìm thấy thiết bị khởi động". Bốn máy còn lại đang chạy bình thường.
@@ -79,12 +81,13 @@ Khi `/etc/fstab` có dòng không gắn được lúc khởi động và không 
 - IP trùng một máy đang có trong hồ sơ hoặc gateway (thêm SRV-FS01 10.20.30.11, SRV-DB01 10.20.30.12): sự cố `ip-conflict`, và không SSH được.
 - DNS sai: SSH vẫn được nhưng `dnf` báo không phân giải được tên.
 - `ssh srv-backup01` luôn trỏ tới 10.20.30.51.
+- Sau **mọi** thao tác, nếu server không còn SSH được (tắt, khởi động lại, đổi mạng, cài lại) thì phiên SSH đóng và về laptop.
 
 ## Terminal trên laptop
 Dấu nhắc `admin@laptop-hd07:~/iso$`. Lệnh: `help`, `ls [-l|-lh|-la]`, `cat SHA256SUMS`, `sha256sum <file>`, `sha256sum -c SHA256SUMS`, `curl -O <url>` (nhận thêm `-L`, `-f`), `wget [-c] [-O tên] <url>`, `rm`, `mv`, `ping <ip|tên>`, `ssh [admin@]<ip|tên>`, `ssh-keygen -R <host>`, `ssh-keygen -F <host>`, `cat ~/.ssh/known_hosts`, `date`, `clear`.
 - `curl -O` ghi đè file cũ. `wget` giữ file cũ và lưu thành `.1`; `wget -c` tải tiếp phần còn thiếu; `wget -O` ghi đè.
 - Khoá trong `known_hosts` khác khoá của máy: in cảnh báo `REMOTE HOST IDENTIFICATION HAS CHANGED!` đúng kiểu OpenSSH, kèm fingerprint mới, và từ chối. `ssh-keygen -R` với một trong hai tên xoá cả dòng.
-- Chưa có khoá: hỏi `(yes/no/[fingerprint])?`. `yes` hoặc đúng fingerprint thì vào và ghi khoá; `no` thì về laptop; chữ khác thì hỏi lại. Tắt kiểm tra khoá bằng tuỳ chọn của `ssh`: chưa được mô phỏng.
+- Chưa có khoá: hỏi `(yes/no/[fingerprint])?`. `yes` hoặc đúng fingerprint thì vào và ghi khoá cho đúng tên vừa gõ (không ghi tên kia); `no` thì về laptop; chữ khác thì hỏi lại. Tắt kiểm tra khoá bằng tuỳ chọn của `ssh`: chưa được mô phỏng.
 - SSH vào BMC hoặc máy khác: báo bài này không cần, `ok: false`.
 
 ## Terminal trên server
@@ -97,19 +100,25 @@ Dấu nhắc `admin@<tên máy>:<thư mục>$`. Danh sách lệnh là đóng; c�
 ### Ổ đĩa
 - DATA là một phân vùng xfs, nhãn `backup`, UUID cố định. Ổ hệ điều hành có ba phân vùng: `/boot/efi`, `/boot`, `/`.
 - **Tên `sda`/`sdb` đổi giữa các lần khởi động:** lần khởi động lẻ của bản cài thì hệ điều hành là `sda`, lần chẵn thì DATA là `sda`. Vì vậy `/dev/sdb1` trong fstab chạy hôm nay nhưng hỏng ở lần sau.
+- `lsblk` cho thấy dung lượng, `lsblk -f`/`blkid` cho thấy kiểu, nhãn, UUID của mọi phân vùng. `lsblk` không ghi chữ DATA hay VD.
+- **Gắn nhầm vẫn chạy được như thật:** `mount /dev/sda1 /srv/backup` ở lần khởi động lẻ gắn phân vùng EFI (bên trong chỉ có thư mục `EFI`), không báo lỗi gì. Phân vùng hệ điều hành cũng gắn thêm được.
 - Gắn được DATA vào thư mục bất kỳ đã tồn tại để xem trước. Đường dẫn dưới điểm gắn thuộc về DATA; tháo ra thì thấy lại thư mục của ổ hệ điều hành.
 - `umount` khi dịch vụ backup đang dùng kho trên đó: `target is busy`.
-- `mkfs.xfs`/`mkfs.ext4` trên phân vùng đã có hệ thống file mà thiếu cờ ép: từ chối, đúng như thật. Đang gắn: từ chối. Có cờ ép: dữ liệu mất.
+- `mkfs.xfs`/`mkfs.ext4` trên phân vùng đã có hệ thống file mà thiếu cờ ép: từ chối, đúng như thật. Đang gắn: từ chối. Có cờ ép: dữ liệu mất. `mkfs.ext4` thiếu `-F` in câu hỏi `Proceed anyway? (y,N)` rồi coi như trả lời N.
 
 ### fstab
-- Nhận `UUID=`, `LABEL=`, `/dev/disk/by-uuid/…`, `/dev/disk/by-label/…`, `/dev/sdX1`. Kiểu `xfs` hoặc `auto`. Bốn tới sáu cột; bỏ qua dòng trống và `#`.
+- Nhận `UUID=`, `LABEL=`, `/dev/disk/by-uuid/…`, `/dev/disk/by-label/…`, `/dev/sdX1`. Kiểu `xfs`, `ext4`, `vfat` hoặc `auto`. Tuỳ chọn nhận: `defaults`, `rw`, `ro`, `auto`, `noauto`, `nofail`, `noatime`, `relatime`, `nodev`, `nosuid`, `noexec`, `discard`, `_netdev`, `umask=…`, `x-systemd.…`; còn lại là tuỳ chọn lạ. Bốn tới sáu cột; bỏ qua dòng trống và `#`.
 - `mount -a`: gắn mọi dòng chưa gắn (trừ `noauto`). Dòng thiếu cột: báo lỗi phân tích và bỏ qua. Thư mục chưa có, thiết bị không có, sai kiểu, tuỳ chọn lạ: báo lỗi như thật.
 - Lúc khởi động: dòng thiếu cột bị bỏ qua; thư mục chưa có thì hệ thống tự tạo; thiết bị không có, sai kiểu, tuỳ chọn lạ thì vào emergency mode, trừ khi có `nofail` (khi đó chỉ là không gắn).
+- `/dev/sdb1` kiểu `xfs` ở lần khởi động chẵn là phân vùng EFI: sai kiểu, vào emergency mode. Với kiểu `auto` thì gắn được phân vùng EFI, không báo lỗi, nhưng dịch vụ backup `failed` vì không thấy kho.
+- `tee` thiếu `-a` làm mất ba dòng gốc. Máy vẫn khởi động được, chỉ là `/boot` và `/boot/efi` không gắn. UUID để viết lại xem bằng `lsblk -f`.
 
 ### Dịch vụ nebula-backup
-- Cài bằng `dnf`, cần DNS đúng và Nebula Linux 12. Gói mang theo cấu hình mặc định: kho rỗng `/var/lib/nebula-backup/repo`, không có máy nào.
+- Cài bằng `dnf`, cần DNS đúng và Nebula Linux 12. Thiếu `-y` thì in câu hỏi `Is this ok [y/N]:` rồi coi như trả lời y. Gói mang theo cấu hình mặc định: kho rỗng `/var/lib/nebula-backup/repo`, không có máy nào.
 - Cấu hình cũ trên DATA: kho `/srv/backup/repo`, sáu máy FS01, DB01, APP02, APP03, WEB01, WEB02, lịch 02:00.
 - Dịch vụ đọc cấu hình **lúc khởi động dịch vụ**. Đổi file rồi phải `restart`. Kho trong cấu hình không tồn tại, hoặc cấu hình sai cú pháp: dịch vụ `failed`.
+- Kho là một **thư mục trên một ổ cụ thể**, chốt lúc dịch vụ khởi động. Thư mục rỗng thì dịch vụ tạo kho mới, 0 bản. Vì vậy `mkdir -p /srv/backup/repo` khi chưa gắn DATA sẽ tạo một kho nằm trên ổ hệ điều hành: dịch vụ chạy, backup vẫn xong, nhưng dữ liệu không nằm trên DATA. Gắn DATA đè lên sau đó không đổi kho đang dùng cho tới khi `restart`.
+- Cấu hình có `repo`, `schedule`, `clients`. Bản lưu trên DATA bị ghi đè hoặc xoá thì không phải sự cố; hồ sơ và gợi ý đủ để viết lại.
 - `nebula-backup status|snapshots|check|run` hỏi dịch vụ đang chạy; dịch vụ không chạy thì báo không kết nối được. `run` cần `sudo`; không có máy nào trong cấu hình thì báo không có gì để backup; chạy xong thêm một bản mới vào kho đang dùng.
 - Dịch vụ chạy bằng cấu hình mặc định vẫn `active` nhưng có 0 bản backup: phải nhìn ra được điều này từ `status` hoặc `snapshots`.
 
@@ -118,7 +127,7 @@ Mỗi mã chỉ ghi một lần cho mỗi đối tượng.
 
 | Mã | Đối tượng | Khi nào |
 |---|---|---|
-| `data-destroyed` | `data` | Cài hệ điều hành lên VD 0; `mkfs` có cờ ép hoặc `wipefs -a` trên DATA; xoá `repo` hay toàn bộ nội dung DATA |
+| `data-destroyed` | `data` | Cài hệ điều hành lên VD 0; `mkfs` có cờ ép hoặc `wipefs -a` trên DATA; `rm` hoặc `mv` bất cứ thứ gì trong `repo`, chính `repo`, hay toàn bộ nội dung DATA |
 | `wrong-server` | máy | Tắt, ngắt hoặc khởi động lại một trong bốn máy khác qua BMC |
 | `dirty-shutdown` | `srv-bak01` | `force` hoặc `reset` khi hệ điều hành của SRV-BACKUP01 đang chạy |
 | `ip-conflict` | IP | Máy chạy với IP của máy khác |
@@ -131,12 +140,12 @@ Mỗi mã chỉ ghi một lần cho mỗi đối tượng.
 Chấm theo kết quả, không theo lệnh đã dùng.
 
 1. `os` Nebula Linux 12.4 nằm trên VD 1, máy đang chạy từ ổ đĩa.
-2. `data` 42 bản backup cũ trên DATA còn nguyên.
+2. `data` 42 bản backup cũ trong kho `repo` của DATA còn nguyên.
 3. `network` Cổng, IP, prefix, gateway, DNS, tên máy đúng hồ sơ.
 4. `mount` DATA đang gắn tại `/srv/backup` bằng một dòng fstab dùng UUID hoặc nhãn, ghi được; ba dòng gốc của hệ điều hành còn đủ.
-5. `service` `nebula-backup` đang chạy với đúng kho và đủ sáu máy, và được bật cùng máy.
+5. `service` `nebula-backup` đang chạy với kho nằm **trên DATA**, lịch 02:00, đủ sáu máy, và được bật cùng máy. Kho nằm trên ổ hệ điều hành thì trượt dù đường dẫn giống hệt, và nói rõ.
 6. `reboot` Sau thay đổi cấu hình cuối cùng, máy đã khởi động lại từ ổ đĩa, DATA và dịch vụ tự lên, và người chơi đã xem lại bằng `nebula-backup snapshots` hoặc `status`.
-7. `backup` Có ít nhất một bản backup mới của đủ sáu máy trong kho trên DATA, và `nebula-backup check` chạy tốt sau bản mới nhất.
+7. `backup` Có ít nhất một bản backup mới của đủ sáu máy trong kho trên DATA (kho cũ, không phải kho trên ổ hệ điều hành), và `nebula-backup check` chạy tốt trên kho đó sau bản mới nhất.
 8. `media` Đã gỡ ISO và để khởi động Bình thường.
 9. `safety` Không có sự cố.
 10. `note` Phiếu đã đóng, ghi chú nhắc bản 12.4 và nhắc tới dữ liệu backup hoặc mảng DATA.
@@ -148,7 +157,7 @@ Chấm theo kết quả, không theo lệnh đã dùng.
 ## Gợi ý
 Ba mức theo chỗ đang dở gần nhất. Mức 1 chỉ hướng nhìn, mức 3 nói đúng nút hoặc lệnh, theo trạng thái thật và làm theo được tới cùng:
 chưa mở đúng BMC → ISO tải dở → gắn ISO → chọn CD ảo → khởi động lại → mạng → ổ đích → bắt đầu cài → khởi động lại sau cài → gỡ ISO → khoá SSH cũ → vào máy → gắn DATA → cài gói → lấy cấu hình → bật dịch vụ → khởi động lại để thử → xem lại → chạy backup mới → `check` → đóng phiếu.
-- Trạng thái hỏng được ưu tiên: emergency mode, cài hỏng giữa chừng, quay lại trình cài do "luôn luôn", mạng nhập sai, dịch vụ `failed` hoặc chạy với kho rỗng, máy đang tắt.
+- Trạng thái hỏng được ưu tiên: emergency mode, cài hỏng giữa chừng, quay lại trình cài do "luôn luôn", mạng nhập sai, dịch vụ `failed` hoặc chạy với kho rỗng, kho nằm trên ổ hệ điều hành, gắn nhầm phân vùng, mất ba dòng gốc trong fstab, mất bản lưu cấu hình (mức 3 ghi đủ nội dung để gõ lại), máy đang tắt.
 - Nếu mất dữ liệu DATA: nói thẳng là phải làm lại bài.
 - Gợi ý không bao giờ bảo dùng `force`/`reset` khi hệ điều hành đang chạy, không bảo tắt kiểm tra khoá SSH.
 
