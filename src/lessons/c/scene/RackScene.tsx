@@ -175,6 +175,7 @@ const SLIDE_TRAVEL_PIXELS = 120;
 
 const LINK_LED_OFF = 0x14252b;
 const LINK_LED_ON = 0x3dff8f;
+const BREAKER_LEVER_Y = 0.55;
 
 function hasFourServers(variant: RackLessonVariant): boolean {
   return featuresFor(variant).fourServers;
@@ -625,19 +626,26 @@ function addRackDevices(scene: THREE.Scene, targetMap: Map<string, THREE.Object3
     body.userData.chassis = true;
     pdu.add(body);
     if (featuresFor(variant).pduIndicators) {
-      const inputLamp = new THREE.Mesh(new THREE.SphereGeometry(0.65, 20, 12), basicMaterial(COLORS.frameDark));
+      // The strip's own lamp and breaker sit beside its name, on the side away from the rack.
+      const outer = deviceId === 'pdu-a' ? -1 : 1;
+      const inputLamp = new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 12), basicMaterial(COLORS.frameDark));
       inputLamp.name = `${deviceId}-input-lamp`;
-      inputLamp.position.set(-2.4, PDU_TITLE_Y, -0.62);
+      inputLamp.position.set(outer * 2.6, PDU_TITLE_Y + 0.7, -0.62);
       pdu.add(inputLamp);
-      const breakerLever = new THREE.Mesh(new THREE.BoxGeometry(0.42, 5.2, 0.22), standardMaterial(COLORS.silver));
+      const breaker = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.6, 0.5), standardMaterial(COLORS.frame));
+      breaker.name = `${deviceId}-breaker`;
+      breaker.position.set(outer * 2.6, PDU_TITLE_Y - 1.4, -0.4);
+      const breakerSlot = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.1, 0.06), basicMaterial(COLORS.hole));
+      breakerSlot.position.z = -0.27;
+      const breakerLever = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.9, 0.3), standardMaterial(COLORS.silver));
       breakerLever.name = `${deviceId}-breaker-lever`;
-      breakerLever.position.set(2.1, PDU_TITLE_Y, -0.62);
-      pdu.add(breakerLever);
-      const breakerMark = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.28, 0.08), basicMaterial(COLORS.amber));
+      breakerLever.position.set(0, BREAKER_LEVER_Y, -0.4);
+      const breakerMark = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.9, 0.08), basicMaterial(COLORS.amber));
       breakerMark.name = `${deviceId}-breaker-mark`;
-      breakerMark.position.set(1.1, PDU_TITLE_Y - 3.4, -0.64);
+      breakerMark.position.set(0, BREAKER_LEVER_Y, -0.32);
       breakerMark.visible = false;
-      pdu.add(breakerMark);
+      breaker.add(breakerSlot, breakerLever, breakerMark);
+      pdu.add(breaker);
     }
     const title = textSprite(name, '#7af0bd', 4.2, 0.68, false);
     title.position.set(0, PDU_TITLE_Y, -0.74);
@@ -1504,7 +1512,7 @@ function reconcileTargetVisibility(sceneData: SceneData, state: any, tool: RackT
   });
 }
 
-function reconcileScene(sceneData: SceneData, state: any, tool: RackTool | null, variant: RackLessonVariant = 'c'): void {
+export function reconcileScene(sceneData: SceneData, state: any, tool: RackTool | null, variant: RackLessonVariant = 'c'): void {
   const { server, attachedRails, nuts, helper, serverDropTargets } = sceneData;
   const shelfVisible = stagingShelfVisible(state);
   sceneData.scene.getObjectByName('device-staging-shelf')!.visible = shelfVisible;
@@ -1587,7 +1595,8 @@ function reconcileScene(sceneData: SceneData, state: any, tool: RackTool | null,
       const lampMaterial = lamp?.material as THREE.MeshBasicMaterial | undefined;
       lampMaterial?.color.set(status.live ? COLORS.mint : COLORS.frameDark);
       const lever = group.getObjectByName(`${fixtureId}-breaker-lever`);
-      if (lever) lever.rotation.z = status.breakerTripped ? -0.75 : 0;
+      // Lever up is closed. Tripped, it drops and uncovers the orange mark.
+      if (lever) lever.position.y = status.breakerTripped ? -BREAKER_LEVER_Y : BREAKER_LEVER_Y;
       const mark = group.getObjectByName(`${fixtureId}-breaker-mark`);
       if (mark) mark.visible = status.breakerTripped;
     }
@@ -1690,7 +1699,8 @@ function reconcileScene(sceneData: SceneData, state: any, tool: RackTool | null,
   serverDropTargets.getObjectByName('server:rear')?.position.set(0, appCenterY, -RACK_FRONT_Z);
   reconcileTargetVisibility(sceneData, state, tool);
   const focus = sceneData.scene.userData.focusView as FocusView | null | undefined;
-  if (focus) applyFocusVisibility(sceneData, focus);
+  // "Máy sau" shows whichever server was picked; keep that one, not the view's default.
+  if (focus) applyFocusVisibility(sceneData, focus, (sceneData.scene.userData.focusDeviceId as string | null) ?? undefined);
 }
 
 function targetFacesCamera(id: string, camera: THREE.Camera): boolean {
@@ -1891,7 +1901,7 @@ function focusBounds(view: FocusView, serverY: number, serverZ = 0, serverX = 0)
   return new THREE.Box3(new THREE.Vector3(-9.8, y - 2.0, -14.9), new THREE.Vector3(9.8, y + 2.0, -13.5));
 }
 
-function applyFocusVisibility(sceneData: SceneData, focus: FocusView | null, focusedIdOverride?: string): void {
+export function applyFocusVisibility(sceneData: SceneData, focus: FocusView | null, focusedIdOverride?: string): void {
   const { scene, interactionRoot, attachedRails, nuts, helper, serverDropTargets } = sceneData;
   scene.userData.focusDeviceId = focus ? focusedIdOverride ?? focusDeviceId(focus) : null;
   scene.userData.focusView = focus;

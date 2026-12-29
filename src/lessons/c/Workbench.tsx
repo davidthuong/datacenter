@@ -68,6 +68,8 @@ function endpointLinkUp(state: any, id: string, endpoint: Port | Outlet | Cable,
   if (!connection || !isNetworkEndpoint(endpoint)) return false;
   const endpointPortId = state.cables[id]?.endpointId ?? id;
   const status = variantLinkStatus(state, variant, endpointPortId);
+  // Lesson G's own rule already covers power: a BMC keeps its link while the server is off.
+  if (featuresFor(variant).powerLeds) return status.up;
   return status.up
     && endpointPowerReady(state, connection.cable.endpointId, variant)
     && endpointPowerReady(state, connection.cable.connectedTo ?? connection.peerId, variant);
@@ -104,7 +106,8 @@ function EndpointButton({ state, id, onTap, selectedId, variant = 'c' }: { state
   const linkUp = network ? endpointLinkUp(state, id, endpoint, connection, variant) : undefined;
   const livePower = features.powerLeds && state.cables[id]?.kind === 'psu' ? variantPsuLive(state, variant, id) : undefined;
   const status = network ? (linkUp ? 'có link' : 'không link') : livePower === undefined ? '' : livePower ? 'có điện' : 'không có điện';
-  const ledOn = livePower ?? (features.linkLeds && network ? Boolean(linkUp) : (linkUp ?? connected));
+  // A plugged outlet proves nothing about power, so in the power lesson its dot stays dark.
+  const ledOn = livePower ?? (features.linkLeds && network ? Boolean(linkUp) : features.powerLeds ? false : (linkUp ?? connected));
   const displayName = endpointName(state, id, variant);
   return <button className={`endpoint-button ${connected ? 'endpoint-connected' : ''} ${network ? 'endpoint-network' : ''} ${selectedId === id ? 'endpoint-selected' : ''}`} type="button" onClick={() => onTap(id)} aria-label={`${displayName}${connection ? `, đang nối ${connection.peerId ? endpointName(state, connection.peerId, variant) : ''}` : ', đang trống'}${status ? `, ${status}` : ''}`}>
     <span className={`endpoint-led ${ledOn ? 'led-on' : ''}`} aria-hidden="true">{ledOn ? '●' : '○'}</span><span className="endpoint-copy"><strong>{displayName}</strong><small>{endpointKindLabel(endpoint)}{detail ? ` ${detail}` : ' · trống'}{status ? ` · ${status}` : ''}</small></span>

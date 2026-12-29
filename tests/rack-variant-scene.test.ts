@@ -1,9 +1,11 @@
+import type * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createState as createCState } from '../src/lessons/c/engine';
-import { makeScene, updateCablingScene } from '../src/lessons/c/scene/RackScene';
+import { applyFocusVisibility, makeScene, reconcileScene, updateCablingScene } from '../src/lessons/c/scene/RackScene';
 import { createState as createDState } from '../src/lessons/d/engine';
 import { createState as createFState } from '../src/lessons/f/engine';
-import { createState as createGState } from '../src/lessons/g/engine';
+import { apply as applyG, createState as createGState } from '../src/lessons/g/engine';
+import type { Action as GAction } from '../src/lessons/g/types';
 
 beforeAll(() => {
   const context = { font: '', measureText: (text: string) => ({ width: text.length * 10 }), clearRect() {}, fillText() {} };
@@ -36,5 +38,46 @@ describe('rack scene lesson variants', () => {
         expect(powerPlugNames).toEqual([]);
       }
     }
+  });
+
+  it.each([
+    ['d', createDState()],
+    ['f', createFState()],
+    ['g', createGState()],
+  ] as const)('keeps showing the picked server in lesson %s after every action', (variant, state) => {
+    const sceneData = makeScene(variant);
+    reconcileScene(sceneData, state, null, variant);
+    applyFocusVisibility(sceneData, 'selected-server-rear', 'srv-db01');
+    for (let round = 0; round < 2; round += 1) reconcileScene(sceneData, state, null, variant);
+    const shown = sceneData.scene.children.filter((child) => child.name.startsWith('device:') && child.visible).map((child) => child.name);
+    expect(shown).toEqual(['device:srv-db01']);
+    const cables = sceneData.cablingGroup.children.filter((child) => child.name.startsWith('cable-label:') && child.visible).map((child) => child.name);
+    expect(cables.length).toBeGreaterThan(0);
+    expect(cables.every((name) => name.startsWith('cable-label:db01-'))).toBe(true);
+  });
+
+  it('shows the breaker lever down and the lamp dark after a trip, and a dark light on the loose power supply', () => {
+    let state = createGState();
+    const sceneData = makeScene('g');
+    const look = () => {
+      reconcileScene(sceneData, state, null, 'g');
+      const colour = (name: string) => ((sceneData.scene.getObjectByName(name) as THREE.Mesh).material as THREE.MeshBasicMaterial).color.getHex();
+      const led = (id: string) => ((sceneData.endpointMap.get(id)!.getObjectByName('psu-power-led') as THREE.Mesh).material as THREE.MeshBasicMaterial).color.getHex();
+      return { lampA: colour('pdu-a-input-lamp'), lampB: colour('pdu-b-input-lamp'), leverB: sceneData.scene.getObjectByName('pdu-b-breaker-lever')!.position.y, markB: sceneData.scene.getObjectByName('pdu-b-breaker-mark')!.visible, web02: [led('srv-web02-psu1'), led('srv-web02-psu2')] };
+    };
+    const start = look();
+    expect(start.lampA).toBe(start.lampB);
+    expect(start.web02[0]).not.toBe(start.web02[1]);
+    expect(start.markB).toBe(false);
+    for (const action of [
+      { type: 'disconnect_cable', cableId: 'db01-psu2' }, { type: 'connect_cable', first: 'db01-psu2', second: 'pdu-b-outlet-2' },
+      { type: 'disconnect_cable', cableId: 'srv-web02-psu2' }, { type: 'connect_cable', first: 'srv-web02-psu2', second: 'pdu-b-outlet-12' },
+      { type: 'cut_feed' },
+    ] as GAction[]) state = applyG(state, action).state;
+    const tripped = look();
+    expect(tripped.lampA).not.toBe(start.lampA);
+    expect(tripped.lampB).not.toBe(start.lampB);
+    expect(tripped.leverB).toBeLessThan(start.leverB);
+    expect(tripped.markB).toBe(true);
   });
 });

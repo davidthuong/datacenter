@@ -330,6 +330,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .is-fullscreen .rack-cabling-status .button { flex: 0 0 auto; min-height: 28px; }
 .is-fullscreen .rack-scene-stage { grid-column: 1 / -1; grid-row: 3; min-height: 0; height: auto; }
 .is-fullscreen .rack-action-stack, .is-fullscreen .rack-action-stack:empty { display: flex; grid-column: 1 / -1; grid-row: 4; flex-wrap: nowrap; justify-content: safe flex-end; min-height: 0; padding: 3px 8px; overflow-x: auto; }
+/* Under the PDU, where an open drawer does not cover the breaker button. */
+.lesson-g-workbench.is-fullscreen .rack-action-stack { justify-content: safe center; }
 .is-fullscreen .rack-action-stack .button, .is-fullscreen .fixture-held-actions { flex: 0 0 auto; }
 .is-fullscreen .rack-action-stack .button { min-height: 36px; max-width: none; }
 .is-fullscreen .fixture-held-actions { flex-wrap: nowrap; }

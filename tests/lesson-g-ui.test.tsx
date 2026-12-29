@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
 import LessonGWorkbench from '../src/lessons/g/Workbench';
 import { apply, createState } from '../src/lessons/g/engine';
+import type { Action, State } from '../src/lessons/g/types';
+import { featuresFor, staysInHand, type RackLessonVariant } from '../src/lessons/c/variant';
 
 vi.mock('@xterm/xterm', () => ({
   Terminal: class {
@@ -120,5 +122,62 @@ describe('Lesson G UI', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Rút WEB02 PSU2' }));
     expect(screen.queryByRole('dialog', { name: 'Xác nhận rút dây' })).not.toBeInTheDocument();
     expect(actions).toContainEqual({ type: 'disconnect_cable', cableId: 'srv-web02-psu2' });
+  });
+
+  function harness(start: State, actions: unknown[] = []) {
+    return function Harness() {
+      const [state, setState] = useState(start);
+      return <LessonGWorkbench state={state} prompt="" feedback="" ticket={{ id: 'CHG-2026-0244', title: 'Ticket', description: 'Conditions', meta: [] }} dispatch={(action: any) => { actions.push(action); setState((current) => apply(current, action).state); }} command={() => ({ state, output: '', events: [], ok: true })} notify={vi.fn()} onRequestReset={vi.fn()} fullscreen />;
+    };
+  }
+  const after = (...actions: Action[]): State => actions.reduce((state, action) => apply(state, action).state, createState());
+
+  it('keeps the BMC link of a server that is off but still has power', async () => {
+    const Harness = harness(after({ type: 'power_off', deviceId: 'srv-app02' }));
+    render(<Harness />);
+    expect(await screen.findByRole('button', { name: /^SRV-APP02 · cổng BMC.*có link/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^SRV-APP02 · NIC1.*không link/ })).toBeInTheDocument();
+  });
+
+  it('shows where a power cable really goes and never lights an outlet just because it is used', async () => {
+    const Harness = harness(createState());
+    render(<Harness />);
+    const strayOutlet = await screen.findByRole('button', { name: 'PDU A · ổ 3, đang nối SRV-DB01:PSU2' });
+    expect(strayOutlet.querySelector('.led-on')).toBeNull();
+    const psu = screen.getByRole('button', { name: /^SRV-DB01:PSU2, đang nối PDU A · ổ 3, có điện/ });
+    expect(psu).toHaveTextContent('→ PDU A · ổ 3 · có điện');
+    expect(psu.querySelector('.led-on')).not.toBeNull();
+  });
+
+  it('offers the tripped breaker in the drawer and resets it', async () => {
+    const actions: unknown[] = [];
+    const Harness = harness(after(
+      { type: 'disconnect_cable', cableId: 'db01-psu2' }, { type: 'connect_cable', first: 'db01-psu2', second: 'pdu-b-outlet-2' },
+      { type: 'disconnect_cable', cableId: 'srv-web02-psu2' }, { type: 'connect_cable', first: 'srv-web02-psu2', second: 'pdu-b-outlet-12' },
+      { type: 'cut_feed' },
+    ), actions);
+    render(<Harness />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Đóng lại aptomat PDU B' }));
+    expect(actions).toEqual([{ type: 'reset_breaker', pduId: 'pdu-b' }]);
+    expect(screen.queryByRole('button', { name: /Đóng lại aptomat/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('Rack lesson features', () => {
+  it('keeps pulled network and BMC plugs in hand in F, every plug in G, none while mounting servers', () => {
+    const kinds = ['psu', 'network', 'bmc'] as const;
+    const held = (variant: RackLessonVariant) => kinds.filter((kind) => staysInHand(featuresFor(variant), kind));
+    expect(held('c')).toEqual([]);
+    expect(held('d')).toEqual([]);
+    expect(held('f')).toEqual(['network', 'bmc']);
+    expect(held('g')).toEqual(['psu', 'network', 'bmc']);
+  });
+
+  it('explains how to take equipment out in both mounting lessons', () => {
+    for (const variant of ['c', 'd'] as const) {
+      const titles = featuresFor(variant).guide.map(([title]) => title);
+      expect(titles).toContain('Tháo thiết bị xuống');
+      expect(titles).toContain('Switch và PDU');
+    }
   });
 });
