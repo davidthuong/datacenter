@@ -254,7 +254,15 @@ function channelForEndpoint(endpoint: CablingEndpoint): number {
   return endpoint.position.x < 0 ? LEFT_CHANNEL_X : RIGHT_CHANNEL_X;
 }
 
-// Each cable gets its own lane so that no two share a line.
+function isCrossingPowerRoute(first: CablingEndpoint, second: CablingEndpoint): boolean {
+  const server = isPduEndpoint(first) ? second : first;
+  const pdu = isPduEndpoint(first) ? first : second;
+  if (server.kind !== 'psu' || !isPduEndpoint(pdu) || !server.deviceId.startsWith('srv-')) return false;
+  return server.id.endsWith('-psu1') ? pdu.deviceId === 'pdu-b' : server.id.endsWith('-psu2') && pdu.deviceId === 'pdu-a';
+}
+
+// Standard routes are shared by C, D and F. A physically crossed PSU gets one small
+// extra lane so a wrong-but-allowed connection remains visible without moving every G cable.
 function cableSlot(first: CablingEndpoint, second: CablingEndpoint): number {
   const server = isPduEndpoint(first) || first.deviceId.startsWith('sw-') ? second : first;
   const orderedDevices = ['srv-app02', 'srv-fs01', 'srv-db01', ...newServerIds];
@@ -267,8 +275,8 @@ export function cableChannelX(first: CablingEndpoint, second: CablingEndpoint): 
   const side = first.deviceId === 'pdu-a' || second.deviceId === 'pdu-a' ? LEFT_CHANNEL_X
     : first.deviceId === 'pdu-b' || second.deviceId === 'pdu-b' ? RIGHT_CHANNEL_X
       : channelForEndpoint(second);
-  // Power runs outboard of data.
-  return Math.sign(side) * (Math.abs(side) + (power ? 0 : -0.12) + Math.floor(cableSlot(first, second) / 3) * 0.05);
+  const crossingOffset = isCrossingPowerRoute(first, second) ? 0.22 : 0;
+  return Math.sign(side) * (Math.abs(side) + crossingOffset + (power ? 0 : -0.12) + Math.floor(cableSlot(first, second) / 3) * 0.05);
 }
 
 function isPduEndpoint(endpoint: CablingEndpoint): boolean {
@@ -325,13 +333,17 @@ export function cableRoutePointsForEndpoints(
   firstPoint: Point3,
   secondPoint: Point3,
 ): Point3[] {
+  const crossing = isCrossingPowerRoute(first, second);
+  const serverEndpoint = first.deviceId.startsWith('srv-') ? first : second.deviceId.startsWith('srv-') ? second : null;
+  const firstLaneY = clearLaneY(first, firstPoint) + (crossing && first === serverEndpoint ? 0.42 : 0);
+  const secondLaneY = clearLaneY(second, secondPoint) + (crossing && second === serverEndpoint ? 0.42 : 0);
   return cableRoutePoints(
     firstPoint,
     secondPoint,
     cableChannelX(first, second),
-    clearLaneY(first, firstPoint),
-    clearLaneY(second, secondPoint),
-    cableSlot(first, second) * 0.12,
+    firstLaneY,
+    secondLaneY,
+    cableSlot(first, second) * 0.12 + (crossing ? 0.28 : 0),
   );
 }
 

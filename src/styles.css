@@ -198,13 +198,38 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .f-record { color: #b7cfca; }
 .f-record strong { color: #d7eee6; }
 .f-record code { color: var(--cyan); font: inherit; }
+.g-power-records, .g-network-records { padding: 14px; overflow-x: hidden; min-width: 0; }
+.g-power-record-head, .g-power-record { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, .9fr); gap: 8px; align-items: center; min-width: 0; padding: 9px 10px; border-bottom: 1px solid rgba(64,101,106,.28); font: 10px var(--mono); }
+.g-power-record-head, .g-network-record-head { color: var(--muted); background: rgba(5,15,20,.62); font-size: 9px; text-transform: uppercase; }
+.g-power-record { color: #b7cfca; }
+.g-power-record strong, .g-network-record strong { color: #d7eee6; }
+.g-network-record-head, .g-network-record { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, .7fr) minmax(0, 1fr) minmax(0, 1.3fr); gap: 8px; align-items: center; min-width: 0; padding: 9px 10px; border-bottom: 1px solid rgba(64,101,106,.28); font: 10px var(--mono); }
+.g-network-record code { color: var(--cyan); font: inherit; }
+.electrician-panel { padding-bottom: 14px; }
+.electrician-panel > p { padding: 0 16px; color: var(--muted); font: 11px/1.5 var(--mono); }
+.electrician-panel > .button { margin-left: 16px; }
+.device-group-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.device-group-heading h3 { min-width: 0; }
+.device-group-heading .button { flex: 0 0 auto; }
 .f-label-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
 .f-record-vlan { display: none; }
 .rack-camera-server-select { grid-column: span 2; min-width: 0; display: inline-flex; min-height: 36px; align-items: center; gap: 6px; padding: 4px 7px; border: 1px solid #31545a; color: var(--muted); font: 9px var(--mono); }
-/* Lesson F lives in the terminal and the record table; the long outlet list goes last on the page. */
-.lesson-f-workbench.is-windowed .c-panel-labels { order: 1; } .lesson-f-workbench.is-windowed .c-panel-cabling { order: 2; }
+/* Lesson F/G keep the long outlet list last on the page. */
+.lesson-maintenance-workbench.is-windowed .c-panel-labels { order: 1; } .lesson-maintenance-workbench.is-windowed .c-panel-cabling { order: 2; }
+.lesson-g-workbench.is-windowed .c-panel-ticket { order: 0; }
+.lesson-g-workbench.is-windowed .c-panel-profile { order: 1; }
+.lesson-g-workbench.is-windowed .c-panel-electrician { order: 2; }
+.lesson-g-workbench.is-windowed .c-panel-terminal { order: 3; }
+.lesson-g-workbench.is-windowed .c-panel-cabling { order: 4; }
 .rack-camera-server-select select { min-width: 0; max-width: 130px; min-height: 28px; border: 1px solid #31545a; background: #0b2028; color: var(--ink); font: 9px var(--mono); }
 @media (max-width: 620px) { .f-records { padding: 10px; overflow: visible; } .f-record-head { display: none; } .f-record { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .8fr); gap: 6px 10px; min-width: 0; margin-bottom: 8px; padding: 11px; border: 1px solid rgba(64,101,106,.4); background: rgba(5,15,20,.42); } .f-record > :nth-child(1) { grid-column: 1 / -1; color: var(--mint); } .f-record > :nth-child(3), .f-record > :nth-child(4), .f-record > :nth-child(5) { overflow-wrap: anywhere; } .f-label-form { grid-template-columns: 1fr; } .f-record .f-record-vlan { display: inline; } .rack-camera-server-select { grid-column: span 2; min-width: 0; } .rack-camera-server-select select { max-width: none; min-width: 0; flex: 1; } .is-windowed .maintenance-scene .rack-scene-stage { min-height: 520px; height: 520px; } .topbar { height: 62px; padding: 0 16px; }.topbar-status span:last-child { display: none; }.page-wrap { width: 100%; max-width: 100%; overflow-x: hidden; padding: 18px 16px 50px; }.hero { position: relative; display: block; min-height: 145px; padding: 8px 108px 15px 0; }.hero h1 { margin: 6px 0 8px; font-size: 38px; }.hero p { display: -webkit-box; overflow: hidden; font-size: 11px; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }.hero-readout { position: absolute; top: 8px; right: 0; display: block; min-width: 96px; padding: 7px 0 7px 10px; text-align: left; }.hero-readout strong { font-size: 25px; }.panel-title { padding: 18px 16px 15px; }.ticket-panel, .server-visual-wrap, .server-back, .slot-inspector, .storage-view, .log-view, .inventory-stack { padding-left: 16px; padding-right: 16px; }.c-ticket-column, .c-primary-grid, .c-secondary-grid, .rack-panel-stack { width: 100%; min-width: 0; max-width: 100%; }.ticket-panel h2 { font-size: 23px; overflow-wrap: anywhere; }.ticket-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }.ticket-meta > div { min-width: 0; }.ticket-meta strong { display: block; overflow-wrap: anywhere; word-break: break-word; font-size: 9px; }.server-front { height: 250px; min-height: 250px; }.server-shell { min-height: 0; }.shell-side-panel, .shell-center-panel, .shell-bay-label { display: none; }.shell-mobile-bay-bg { display: block; }.slot-grid { top: 22%; left: 10px; width: calc(100% - 20px); height: 66%; gap: 4px; }.slot-button { min-width: 44px; min-height: 44px; padding: 6px 2px; }.slot-state, .slot-locate { font-size: 6px; }.slot-number { font-size: 12px; }.slot-led { font-size: 17px; }.back-plate { display: block; }.back-label { display: block; margin: 8px 0 12px; }.psu-row { margin: 0 0 12px; }.network-row { flex-wrap: wrap; }.table-head, .drive-row { grid-template-columns: .25fr 1.15fr .8fr; gap: 6px; padding-left: 8px; padding-right: 8px; }.drive-row .status-pill { font-size: 7px; }.terminal-frame { padding: 7px; }.xterm-host { min-height: 245px; }.quick-commands { padding-left: 8px; padding-right: 8px; }.quick-commands .micro-label { flex-basis: 100%; margin: 0 0 1px; }.criteria-grid { grid-template-columns: 1fr; }.result-screen { padding: 30px 18px; }.result-heading h2 { font-size: 34px; }.ticket-closed { align-items: flex-start; flex-wrap: wrap; }.ticket-closed .button { margin-left: 42px; }.modal-actions { justify-content: stretch; }.modal-actions .button { flex: 1; }.lesson-list { grid-template-columns: 1fr; }.lesson-card { min-height: 180px; }.lesson-nav { align-items: flex-start; flex-direction: column; }.hint-panel { grid-template-columns: 1fr; }.hint-panel .button { justify-self: start; }.topology-flow { gap: 3px; padding: 16px 10px; }.topology-node { padding: 10px 4px; }.topology-node strong { font-size: 9px; }.topology-node span { font-size: 8px; }.topology-arrow { font-size: 12px; }.editor-dialog { padding: 16px; }.editor-dialog-foot { align-items: stretch; flex-direction: column; }.editor-dialog-foot .button { width: 100%; }.b-reset-row { justify-content: stretch; }.b-reset-row .button { width: 100%; }.feedback-sticky { top: 70px; margin-left: -2px; margin-right: -2px; }.c-primary-grid, .rack-front-layout, .c-secondary-grid { min-width: 0; }.rack-front-layout { grid-template-columns: 1fr; padding: 16px; }.rack-drawing { grid-template-rows: repeat(24, minmax(25px, 1fr)); }.rack-controls { padding: 0; }.rack-actions .button { flex: 1 1 100%; }.physical-action-form { grid-template-columns: 1fr; }.device-groups { grid-template-columns: 1fr; padding: 16px 12px 0; }.device-group { min-width: 0; }.rack-tabs button { flex: 1; }.connection-detail { align-items: flex-start; flex-wrap: wrap; }.connection-detail .button { margin-left: 0; }.crash-cart-form, .label-form { padding-left: 16px; padding-right: 16px; }.saved-config { margin-left: 16px; margin-right: 16px; }.c-reset-row { align-items: stretch; flex-direction: column; }.c-reset-row .button { width: 100%; }.has-rear-dock { padding-bottom: 150px; }.rear-dock { right: 12px; bottom: max(10px, env(safe-area-inset-bottom)); left: 12px; width: auto; padding: 8px; gap: 5px; font-size: 10px; }.rear-dock-feedback { min-height: 28px; }.rear-dock-action { align-items: stretch; flex-wrap: wrap; }.rear-dock-action > span { flex: 1 1 100%; }.rear-dock-action .button:first-of-type { margin-left: 0; }.endpoint-list-compact .endpoint-button { min-height: 48px; padding: 6px; gap: 5px; }.endpoint-list-compact .endpoint-led { flex-basis: 16px; font-size: 13px; } }
+@media (max-width: 620px) {
+  .g-power-records, .g-network-records { padding: 10px; overflow: visible; }
+  .g-power-record-head, .g-network-record-head { display: none; }
+  .g-power-record, .g-network-record { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .85fr); min-width: 0; margin-bottom: 8px; padding: 11px; border: 1px solid rgba(64,101,106,.4); background: rgba(5,15,20,.42); }
+  .g-power-record > :first-child, .g-network-record > :first-child { grid-column: 1 / -1; color: var(--mint); }
+  .g-power-record .button { min-width: 0; }
+}
 .rack-scene { min-width: 0; overflow: hidden; }
 .rack-scene-head { display: flex; align-items: start; justify-content: space-between; gap: 16px; padding: 18px 20px 14px; border-bottom: 1px solid rgba(64,101,106,.28); }
 .rack-scene-head h2 { margin: 6px 0 0; color: #e6f4f1; font-size: 19px; letter-spacing: -.04em; }
@@ -296,7 +321,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .is-fullscreen .rack-scene-toolbar .rack-tool-tray button { min-width: 64px; min-height: 32px; padding: 3px 6px; }
 .is-fullscreen .rack-scene-toolbar .rack-camera-controls { flex: 1 1 0; display: flex; flex-wrap: wrap; justify-content: flex-end; align-self: flex-start; gap: 4px; min-width: 0; padding: 0; border: 0; background: transparent; }
 .is-fullscreen .rack-scene-toolbar .rack-camera-controls button { flex: 0 0 auto; min-width: 58px; min-height: 30px; height: 30px; padding: 2px 6px; }
-.lesson-f-workbench.is-fullscreen .rack-scene-toolbar .rack-camera-controls button { min-width: 34px; }
+.lesson-maintenance-workbench.is-fullscreen .rack-scene-toolbar .rack-camera-controls button { min-width: 34px; }
 .is-fullscreen .rack-scene-feedback { grid-column: 1; grid-row: 2; min-height: 0; padding: 4px 12px; }
 .is-fullscreen .rack-cabling-status { grid-column: 2; grid-row: 2; min-height: 0; padding: 2px 10px; overflow: hidden; white-space: nowrap; }
 /* One line high: long cable names give way, the buttons never do. */
@@ -313,7 +338,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .is-fullscreen .rack-scene-footer .button { display: none; }
 
 .is-fullscreen .c-drawer { position: fixed; top: 8px; right: 8px; bottom: 8px; z-index: 220; display: flex; flex-direction: column; width: min(420px, calc(100vw - 16px)); border: 1px solid var(--line); background: #0a191f; transform: translateX(calc(100% + 18px)); transition: transform .2s ease, visibility .2s; visibility: hidden; box-shadow: -20px 0 55px rgba(0,0,0,.42); }
-@media (min-width: 621px) { .lesson-f-workbench.is-fullscreen .c-drawer:has(.c-panel-terminal.is-active, .c-panel-profile.is-active) { width: min(780px, 60vw); } }
+@media (min-width: 621px) { .lesson-maintenance-workbench.is-fullscreen .c-drawer:has(.c-panel-terminal.is-active, .c-panel-profile.is-active) { width: min(780px, 60vw); } }
 .is-fullscreen .c-drawer.is-open { transform: translateX(0); visibility: visible; }
 .is-fullscreen .c-drawer-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .is-fullscreen .c-drawer-panel { display: none; min-width: 0; }
@@ -340,7 +365,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
   .rack-scene-toolbar .rack-tool-tray button { min-width: 72px; padding-inline: 6px; font-size: 8px; }
 }
 @media (max-width: 620px) {
-  .lesson-f-workbench.is-fullscreen .c-drawer { width: calc(100vw - 8px); }
+  .lesson-maintenance-workbench.is-fullscreen .c-drawer { width: calc(100vw - 8px); }
   .rack-scene-head { padding: 16px; }
   .rack-scene-head h2 { font-size: 17px; }
   .rack-scene-head .rack-note { max-width: 120px; text-align: right; }

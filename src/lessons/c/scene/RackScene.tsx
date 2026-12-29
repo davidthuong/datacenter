@@ -38,6 +38,7 @@ import {
   PDU_TITLE_Y,
   PDU_TOP_SCREW_Y,
   type CablingEndpoint,
+  type Point3,
 } from './cabling';
 import {
   FIRST_PERSON_FOV,
@@ -69,8 +70,8 @@ import {
 import { getServerModel, serverHeightInches, type ServerModelId } from '../../../equipment/server-catalog';
 import { buildServerMesh, type ServerMeshGroup } from '../../../equipment/server-mesh';
 import { newServerIds, newServers, type NewServerId } from '../../d/scenario';
-import type { RackLessonVariant } from '../Workbench';
-import { cableActionsFor, cableFault, linkStatus as fLinkStatus } from '../../f/engine';
+import type { RackLessonVariant } from '../variant';
+import { featuresFor, staysInHand, variantCableActions, variantCableFault, variantLinkStatus, variantLoosePlug, variantPduStatus, variantPsuLive } from '../variant';
 
 type SelectedEndpoint = { id: string; label: string } | null;
 type ConnectedFocus = { cableId: string; label: string } | null;
@@ -176,11 +177,7 @@ const LINK_LED_OFF = 0x14252b;
 const LINK_LED_ON = 0x3dff8f;
 
 function hasFourServers(variant: RackLessonVariant): boolean {
-  return variant === 'd' || variant === 'f';
-}
-
-function isLessonF(variant: RackLessonVariant): boolean {
-  return variant === 'f';
+  return featuresFor(variant).fourServers;
 }
 
 function isLessonDState(state: any): boolean {
@@ -196,25 +193,6 @@ function mountOfAny(state: any, deviceId: string): DeviceMount {
 function deviceHeightFor(state: any, deviceId: string): number {
   return state.devices[deviceId]?.heightU ?? 2;
 }
-
-const LESSON_D_GUIDE = ['Bài D · Chọn máy và bàn nhận hàng', 'Chọn máy trong ô “Đang lắp” trước khi gắn ray. Máy 4U, 2U, 1U đều bắt ray ở U dưới cùng, còn tai bắt ở U trên cùng của máy. Bốn máy mới nằm trên bốn bàn thấp quanh rack, có bảng tên. Kéo máy từ bàn thả lên ray của nó. Đẩy vào hết rồi mới cắm dây; nút “Máy đang chọn · sau” đưa tới cổng mặt sau, sau đó ping từng IP từ laptop.'] as const;
-const LESSON_F_GUIDE = [
-  ['Bài F · Kiểm tra và sửa dây', 'Bắt đầu bằng nms hoặc ping trước khi thay đổi kết nối. Dùng tab Hồ sơ để đối chiếu máy, cổng và nhãn dây.'],
-  ['Cắm, rút, thử và thay dây', 'Chạm đầu cắm phía server hoặc switch, rồi chạm đầu còn lại. Nếu dây đã rút, chọn đầu server để dùng Thử dây hoặc Thay dây mới; dây mới cần dán nhãn lại.'],
-  ['Terminal và đèn link', 'Gõ help, nms, ping hoặc ssh sw-core / ssh sw-mgmt. Đèn xanh chỉ cho biết link đang lên, không khẳng định dây đúng hồ sơ.'],
-] as const;
-
-const GUIDE_SECTIONS = [
-  ['Hai góc nhìn và di chuyển', 'Góc nhìn xoay dùng kéo nền, lăn chuột hoặc chụm hai ngón để xoay và zoom. Góc nhìn đứng dùng kéo chỗ trống để nhìn quanh, W A S D để đi, lăn chuột hoặc chụm hai ngón để tiến lùi; mũi tên trái/phải bước ngang, mũi tên lên/xuống đứng lên hoặc ngồi xuống. Nút Góc nhìn đứng/Góc nhìn xoay đổi chế độ, lựa chọn được nhớ riêng.'],
-  ['Cage nut', 'Chọn "Cage nut" rồi chạm vào lỗ vuông trên trụ (có cả trụ trước và trụ sau). Gắn nhầm thì chọn "Tháo" và chạm vào cage nut. Cage nut đang có vít thì tháo ray hoặc vít tai trước.'],
-  ['Ray', 'Chọn "Ray trái" hoặc "Ray phải" rồi chạm vào vị trí U bên đó. Cage nut phải có sẵn ở các lỗ ghi trong tờ hướng dẫn ray của phiếu. Muốn gỡ ray: chọn "Tháo" và chạm vào ray; chỉ gỡ được khi server không nằm trên ray.'],
-  ['Nâng, đặt và đẩy server', 'Bấm "Gọi đồng nghiệp". Kéo server từ xe đẩy hoặc giá thả lên hai ray, rồi kéo server về phía trong rack để đẩy vào. Chọn "Tua vít" và chạm vào từng tai ở mặt trước để vặn.'],
-  ['Cắm và rút dây', 'Chạm một đầu (cổng trên server, ổ PDU hoặc cổng switch), đổi góc nhìn nếu cần, rồi chạm đầu còn lại. Ở góc nhìn Sau có thể kéo thẳng từ đầu này sang đầu kia. "Bỏ chọn" để thả dây đang cầm. Muốn rút: chạm cổng đang có dây rồi bấm "Rút dây"; dây của máy đang chạy sẽ hỏi xác nhận.'],
-  ['Nguồn và cấu hình', 'Nút nguồn ở mặt trước tất cả server: bấm để bật, bấm lần nữa để tắt; UPS không có nút nguồn. Nút crash cart ở mặt sau mở màn hình cấu hình BMC; "Rút màn hình" để đóng. Trong terminal gõ help để xem các lệnh.'],
-  ['Dán nhãn', 'Chọn nhãn trong bảng "Nhãn sau khi lắp". Chọn lại "Chọn nhãn…" để gỡ.'],
-  ['Tháo thiết bị xuống', <ol key="steps"><li>Bấm nút nguồn để tắt server (FS01 và DB01 sẽ hỏi xác nhận); UPS không có nút nguồn.</li><li>Rút hết dây của đúng thiết bị.</li><li>Chọn "Tháo", chạm vào hai tai để mở vít.</li><li>Kéo thân thiết bị về phía mình (ở khung hẹp là kéo xuống) để trượt nó ra khỏi rack.</li><li>Gọi đồng nghiệp nếu muốn nâng an toàn hơn.</li><li>Bấm "Nhấc khỏi ray".</li><li>Kéo FS01, DB01 hoặc UPS thả vào đúng tầng trên giá; SRV-APP02 về xe đẩy.</li><li>Chọn "Tháo", chạm vào từng ray thuộc thiết bị.</li><li>Chọn "Tháo", chạm vào từng cage nut còn lại.</li></ol>],
-  ['Switch và PDU', <ol key="fixture-steps"><li>Rút dây của switch hoặc PDU trước.</li><li>Chọn "Tháo", chạm vít tai trái/phải của switch ở trụ sau, hoặc vít kẹp trên/dưới của PDU.</li><li>Khi đủ hai vít đã mở, kéo thân thiết bị ra và thả lên giá; có thể bấm nút đặt lên giá.</li><li>Nhấc thiết bị trên giá rồi kéo về rack. Switch sẽ bám vào U hợp lệ gần nhất; PDU chỉ về đúng bên của nó.</li><li>Chọn "Tua vít" và chạm từng vít để vặn lại. "Tháo" mở vít, còn "Tua vít" siết vít.</li></ol>],
-] as const;
 
 function standardMaterial(color: number, options: Partial<THREE.MeshStandardMaterialParameters> = {}): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ color, roughness: 0.52, metalness: 0.68, ...options });
@@ -445,6 +423,7 @@ function createServerVisual(modelId: ServerModelId, displayName: string): Server
 }
 
 function addDevice(scene: THREE.Scene, name: string, u: number, heightU: number, color: number, kind: 'server' | 'switch' | 'ups', targetMap?: Map<string, THREE.Object3D>, requestedModelId?: ServerModelId, variant: RackLessonVariant = 'c'): THREE.Group {
+  const features = featuresFor(variant);
   const group = new THREE.Group();
   const deviceId = name === 'SW-CORE' ? 'sw-core' : name === 'SW-MGMT' ? 'sw-mgmt' : name === 'SRV-FS01' ? 'srv-fs01' : name === 'SRV-DB01' ? 'srv-db01' : name === 'UPS' ? 'ups-01' : name.split(' · ')[0].toLowerCase().replace('srv-backup01', 'srv-bak01');
   group.name = `device:${deviceId}`;
@@ -496,9 +475,9 @@ function addDevice(scene: THREE.Scene, name: string, u: number, heightU: number,
   } else if (kind === 'server') {
     for (const x of [-9.8, 9.8]) {
       const earTargetId = `${deviceId}:ear:${x < 0 ? 'left' : 'right'}`;
-      const earHeight = variant === 'c' ? 3.3 : Math.min(1.2, Math.max(0.9, height * 0.8));
-      const earTarget = targetMesh(earTargetId, new THREE.BoxGeometry(1.5, earHeight, 1.6).translate(0, variant === 'c' ? -0.875 : 0, 0), basicMaterial(0xffffff, { transparent: true, opacity: 0, depthWrite: false }));
-      earTarget.position.set(x, variant === 'c' ? 0.875 : topUnitCenterOffsetInches(heightU), deviceDepth / 2 + 0.5);
+      const earHeight = features.fourServers ? Math.min(1.2, Math.max(0.9, height * 0.8)) : 3.3;
+      const earTarget = targetMesh(earTargetId, new THREE.BoxGeometry(1.5, earHeight, 1.6).translate(0, features.fourServers ? 0 : -0.875, 0), basicMaterial(0xffffff, { transparent: true, opacity: 0, depthWrite: false }));
+      earTarget.position.set(x, features.fourServers ? topUnitCenterOffsetInches(heightU) : 0.875, deviceDepth / 2 + 0.5);
       group.add(earTarget);
       targetMap?.set(earTargetId, earTarget);
     }
@@ -556,7 +535,7 @@ function addDevice(scene: THREE.Scene, name: string, u: number, heightU: number,
       group.add(target);
       targetMap?.set(`${deviceId}:screw:${side}`, target);
     }
-    const modelledPorts = new Map(allCablingEndpoints(14, {}, {}, hasFourServers(variant), isLessonF(variant))
+    const modelledPorts = new Map(allCablingEndpoints(14, {}, {}, hasFourServers(variant), featuresFor(variant).cleanEndpointNames)
       .filter((endpoint) => endpoint.deviceId === deviceId)
       .map((endpoint) => [Number(endpoint.id.split('-').at(-1)), endpoint.usable]));
     for (let port = 1; port <= 25; port += 1) {
@@ -645,6 +624,21 @@ function addRackDevices(scene: THREE.Scene, targetMap: Map<string, THREE.Object3
     body.position.set(0, PDU_BODY_CENTER_Y, 0);
     body.userData.chassis = true;
     pdu.add(body);
+    if (featuresFor(variant).pduIndicators) {
+      const inputLamp = new THREE.Mesh(new THREE.SphereGeometry(0.65, 20, 12), basicMaterial(COLORS.frameDark));
+      inputLamp.name = `${deviceId}-input-lamp`;
+      inputLamp.position.set(-2.4, PDU_TITLE_Y, -0.62);
+      pdu.add(inputLamp);
+      const breakerLever = new THREE.Mesh(new THREE.BoxGeometry(0.42, 5.2, 0.22), standardMaterial(COLORS.silver));
+      breakerLever.name = `${deviceId}-breaker-lever`;
+      breakerLever.position.set(2.1, PDU_TITLE_Y, -0.62);
+      pdu.add(breakerLever);
+      const breakerMark = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.28, 0.08), basicMaterial(COLORS.amber));
+      breakerMark.name = `${deviceId}-breaker-mark`;
+      breakerMark.position.set(1.1, PDU_TITLE_Y - 3.4, -0.64);
+      breakerMark.visible = false;
+      pdu.add(breakerMark);
+    }
     const title = textSprite(name, '#7af0bd', 4.2, 0.68, false);
     title.position.set(0, PDU_TITLE_Y, -0.74);
     pdu.add(title);
@@ -1020,17 +1014,18 @@ function endpointWorldPositionForScene(
 }
 
 function createEndpointVisual(endpoint: CablingEndpoint, variant: RackLessonVariant = 'c'): THREE.Group {
+  const features = featuresFor(variant);
   const group = new THREE.Group();
   group.name = `endpoint:${endpoint.id}`;
-  const visualEndpoint = variant === 'f'
+  const visualEndpoint = features.cleanEndpointNames
     ? { ...endpoint, usable: true, name: endpoint.name.replace(/ · (?:VLAN \d+|shutdown)/g, '') }
     : endpoint;
   group.userData.endpoint = visualEndpoint;
   const area = endpointHitArea(endpoint);
   const isPdu = endpoint.deviceId === 'pdu-a' || endpoint.deviceId === 'pdu-b';
   const isSwitch = endpoint.deviceId === 'sw-core' || endpoint.deviceId === 'sw-mgmt';
-  const linkPort = variant === 'f' && !isPdu && endpoint.kind !== 'psu';
-  const capColor = linkPort ? COLORS.frame : visualEndpoint.usable ? (endpoint.kind === 'psu' ? COLORS.amber : COLORS.cyan) : COLORS.frame;
+  const linkPort = features.networkPlugs && !isPdu && endpoint.kind !== 'psu';
+  const capColor = linkPort ? COLORS.frame : visualEndpoint.usable ? (endpoint.kind === 'psu' && features.powerPlugs ? COLORS.frame : endpoint.kind === 'psu' ? COLORS.amber : COLORS.cyan) : COLORS.frame;
   const frame = new THREE.Mesh(
     new THREE.BoxGeometry(area.halfWidth * 1.65, area.halfHeight * 1.65, 0.18),
     standardMaterial(capColor, { metalness: 0.35, roughness: 0.65 }),
@@ -1044,6 +1039,12 @@ function createEndpointVisual(endpoint: CablingEndpoint, variant: RackLessonVari
   socket.position.z = 0.12;
   socket.userData.endpointId = endpoint.id;
   group.add(socket);
+  if (features.powerLeds && endpoint.kind === 'psu' && !isPdu) {
+    const powerLed = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 10), basicMaterial(COLORS.frameDark));
+    powerLed.name = 'psu-power-led';
+    powerLed.position.set(area.halfWidth * 0.9, 0, -0.22);
+    group.add(powerLed);
+  }
   if (linkPort) {
     // The rear of the rack faces -z: an open jack with a link LED on each side, clear of the cable below or above it.
     const jack = new THREE.Mesh(new THREE.BoxGeometry(area.halfWidth, area.halfHeight, 0.06), basicMaterial(COLORS.hole));
@@ -1082,7 +1083,7 @@ function createEndpointVisual(endpoint: CablingEndpoint, variant: RackLessonVari
 function addCablingScene(cablingGroup: THREE.Group, endpointMap: Map<string, THREE.Object3D>, server: THREE.Group, variant: RackLessonVariant = 'c'): void {
   const baseServerY = serverCenterY(14);
   const baseServerZ = RACK_FRONT_Z - SERVER_DEPTH / 2;
-  for (const endpoint of allCablingEndpoints(14, {}, {}, hasFourServers(variant), isLessonF(variant))) {
+  for (const endpoint of allCablingEndpoints(14, {}, {}, hasFourServers(variant), featuresFor(variant).cleanEndpointNames)) {
     const group = createEndpointVisual(endpoint, variant);
     endpointMap.set(endpoint.id, group);
     if (endpoint.deviceId === 'srv-app02') {
@@ -1144,7 +1145,8 @@ function cableLabelPosition(
   return new THREE.Vector3(socket.x, socket.y + verticalOffset, socket.z - 0.1);
 }
 
-function updateCablingScene(sceneData: SceneData, state: any, variant: RackLessonVariant = 'c'): void {
+export function updateCablingScene(sceneData: SceneData, state: any, variant: RackLessonVariant = 'c'): void {
+  const features = featuresFor(variant);
   const { cablingGroup, endpointMap, server } = sceneData;
   // Keep the app server endpoint layout in its neutral U14 coordinate system; the live
   // server transform below carries it with a wrong-U installation without double-shifting it.
@@ -1154,7 +1156,7 @@ function updateCablingScene(sceneData: SceneData, state: any, variant: RackLesso
   }, {
     'sw-core': state.devices['sw-core']?.startU ?? 22,
     'sw-mgmt': state.devices['sw-mgmt']?.startU ?? 23,
-  }, hasFourServers(variant), isLessonF(variant));
+  }, hasFourServers(variant), features.cleanEndpointNames);
   const byId = new Map(endpoints.map((endpoint) => [endpoint.id, endpoint]));
   const focusDeviceId = (sceneData.scene.userData.focusDeviceId as string | null | undefined) ?? null;
   for (const endpoint of endpoints) {
@@ -1180,15 +1182,25 @@ function updateCablingScene(sceneData: SceneData, state: any, variant: RackLesso
     const isSwitch = endpoint.deviceId === 'sw-core' || endpoint.deviceId === 'sw-mgmt';
     const connected = Boolean(state.ports[endpoint.id]?.connectedTo || state.outlets[endpoint.id]?.connectedTo || state.cables[endpoint.id]?.connectedTo);
     const material = frame.material as THREE.MeshStandardMaterial;
-    if (variant === 'f' && endpoint.kind !== 'psu') {
+    if (features.linkLeds && endpoint.kind !== 'psu') {
       // A plugged cable proves nothing here; only the LEDs tell whether the link is up.
-      const linkUp = fLinkStatus(state, endpoint.id).up;
+      const linkUp = variantLinkStatus(state, variant, endpoint.id).up;
       for (const child of group.children) {
         if (child.name === 'network-link-led') ((child as THREE.Mesh).material as THREE.MeshBasicMaterial).color.set(linkUp ? LINK_LED_ON : LINK_LED_OFF);
       }
+    } else if (features.powerLeds && endpoint.kind === 'psu') {
+      // Power state belongs to the separate LED; the socket frame stays neutral.
+      material.emissive.set(COLORS.frameDark);
+      material.emissiveIntensity = 0;
     } else {
       material.emissive.set(connected ? COLORS.mint : COLORS.cyan);
       material.emissiveIntensity = connected ? 0.65 : 0.12;
+    }
+    if (features.powerLeds && endpoint.kind === 'psu' && !endpoint.deviceId.startsWith('pdu-')) {
+      const live = variantPsuLive(state, variant, endpoint.id);
+      const led = group.getObjectByName('psu-power-led') as THREE.Mesh | undefined;
+      const ledMaterial = led?.material as THREE.MeshBasicMaterial | undefined;
+      ledMaterial?.color.set(live ? COLORS.mint : COLORS.frameDark);
     }
     target.visible = group.visible && Boolean(group.userData.endpointActive);
     label.visible = group.visible && !isSwitch;
@@ -1212,9 +1224,15 @@ function updateCablingScene(sceneData: SceneData, state: any, variant: RackLesso
     const first = endpointWorldPositionForScene(from, server, sceneData.movableDevices, sceneData.fixtureDevices);
     const second = endpointWorldPositionForScene(to, server, sceneData.movableDevices, sceneData.fixtureDevices);
     const points = cableRoutePointsForEndpoints(from, to, first, second);
-    // Only 'loose' may be drawn: a broken cable looks like any other.
-    const loose = variant === 'f' && cableFault(state, cable.id) === 'loose';
-    if (loose) points[points.length - 1] = { x: second.x + 0.06, y: second.y - 0.16, z: second.z - 0.9 };
+    // Only a loose plug may be drawn: a broken cable looks like any other. Network plugs work loose at the switch, power plugs at the server.
+    const looseAtServer = variantLoosePlug(state, variant, cable.id);
+    const looseAtFarEnd = variantCableFault(state, variant, cable.id) === 'loose';
+    const seatedPoints = [...points];
+    // A power plug is heavier than a network plug, so it slides further out and hangs lower.
+    const looseOffset = looseAtServer ? new THREE.Vector3(0.28, -0.5, -0.9) : new THREE.Vector3(0.06, -0.16, -0.6);
+    const looseEnd = (at: THREE.Vector3): Point3 => ({ x: at.x + looseOffset.x, y: at.y + looseOffset.y, z: at.z + looseOffset.z - 0.3 });
+    if (looseAtServer) points[0] = looseEnd(first);
+    if (looseAtFarEnd) points[points.length - 1] = looseEnd(second);
     const cableVisible = !focusDeviceId || from.deviceId === focusDeviceId || to.deviceId === focusDeviceId;
     const visiblePoints = !focusDeviceId
       ? points
@@ -1237,14 +1255,16 @@ function updateCablingScene(sceneData: SceneData, state: any, variant: RackLesso
     mesh.userData.inView = cableVisible;
     mesh.visible = cableVisible && !sceneData.scene.userData.postTool;
     cablingGroup.add(mesh);
-    if (variant === 'f' && cable.kind !== 'psu') {
-      for (const [end, at, plugLoose] of [[from, first, false], [to, second, loose]] as const) {
+    if (features.networkPlugs || features.powerPlugs) {
+      for (const [end, at, plugLoose] of [[from, first, looseAtServer], [to, second, looseAtFarEnd]] as const) {
+        const drawPlug = end.kind !== 'psu' ? features.networkPlugs : features.powerPlugs;
+        if (!drawPlug) continue;
         const plug = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.3, 0.8), standardMaterial(cableColor, { emissive: cableColor, emissiveIntensity: 0.12, metalness: 0.1, roughness: 0.6 }));
         plug.name = `cable-plug:${cable.id}:${end.deviceId}`;
         plug.position.set(at.x, at.y, at.z - 0.36);
         if (plugLoose) {
           // Half out of the jack and hanging from its cable. Same colour as the rest: the learner has to look.
-          plug.position.add(new THREE.Vector3(0.06, -0.16, -0.6));
+          plug.position.add(looseOffset);
           plug.rotation.set(-0.3, 0, 0.3);
         }
         plug.userData.inView = !focusDeviceId || end.deviceId === focusDeviceId;
@@ -1252,12 +1272,12 @@ function updateCablingScene(sceneData: SceneData, state: any, variant: RackLesso
         cablingGroup.add(plug);
       }
     }
-    const displayLabel = variant === 'f' && !cable.label ? 'chưa\ncó nhãn' : (cable.label ?? cable.name).replace(' > ', '\n');
+    const displayLabel = features.unlabeledCableText && !cable.label ? features.unlabeledCableText : (cable.label ?? cable.name).replace(' > ', '\n');
     const crowdedSwitch = hasFourServers(variant) && Boolean(focusDeviceId?.startsWith('sw-'));
     const label = textSprite(displayLabel, '#d7e8e7', 5, crowdedSwitch ? 0.84 : from.deviceId === focusDeviceId || to.deviceId === focusDeviceId ? 1.2 : 0.9, false);
     label.name = `cable-label:${cable.id}`;
     // The label belongs to the socket, even when the plug hangs half out of it.
-    label.position.copy(cableLabelPosition(from, to, loose ? [...points.slice(0, -1), second] : points, focusDeviceId, crowdedSwitch));
+    label.position.copy(cableLabelPosition(from, to, seatedPoints, focusDeviceId, crowdedSwitch));
     if (crowdedSwitch && cableVisible) {
       const socket = from.deviceId === focusDeviceId ? first : second;
       const leader = new THREE.Line(
@@ -1277,7 +1297,7 @@ function updateCablingScene(sceneData: SceneData, state: any, variant: RackLesso
   sceneData.scene.userData.endpointNames = endpoints.reduce<Record<string, string>>((result, item) => { result[item.id] = item.name; return result; }, {});
 }
 
-function makeScene(variant: RackLessonVariant = 'c'): SceneData {
+export function makeScene(variant: RackLessonVariant = 'c'): SceneData {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(COLORS.bg);
   scene.fog = new THREE.Fog(COLORS.bg, 110, 260);
@@ -1560,6 +1580,16 @@ function reconcileScene(sceneData: SceneData, state: any, tool: RackTool | null,
     for (const side of (fixtureId.startsWith('sw-') ? ['left', 'right'] : ['top', 'bottom']) as FixtureSide[]) {
       const screw = group.getObjectByName(`${fixtureId}-screw-${side}`);
       if (screw) screw.visible = Boolean(mount.screws[side]);
+    }
+    if (featuresFor(variant).pduIndicators && fixtureId.startsWith('pdu-')) {
+      const status = variantPduStatus(state, variant, fixtureId as 'pdu-a' | 'pdu-b');
+      const lamp = group.getObjectByName(`${fixtureId}-input-lamp`) as THREE.Mesh | undefined;
+      const lampMaterial = lamp?.material as THREE.MeshBasicMaterial | undefined;
+      lampMaterial?.color.set(status.live ? COLORS.mint : COLORS.frameDark);
+      const lever = group.getObjectByName(`${fixtureId}-breaker-lever`);
+      if (lever) lever.rotation.z = status.breakerTripped ? -0.75 : 0;
+      const mark = group.getObjectByName(`${fixtureId}-breaker-mark`);
+      if (mark) mark.visible = status.breakerTripped;
     }
   }
 
@@ -1937,13 +1967,15 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
   const updateCameraRef = useRef<() => void>(() => undefined);
   const fitCameraRef = useRef<(theta: number, phi: number, targetY?: number, preserveOrbit?: boolean) => void>(() => undefined);
   const focusCameraRef = useRef<(view: FocusView) => void>(() => undefined);
-  const orbitRef = useRef<OrbitState>({ theta: variant === 'f' ? Math.PI - 0.24 : 0.58, phi: 1.28, radius: 92, targetX: 0, targetY: RACK_CENTER_Y, targetZ: 0, fitShift: 0, active: false, x: 0, y: 0 });
+  const features = featuresFor(variant);
+  const orbitRef = useRef<OrbitState>({ theta: features.opensAtRear ? Math.PI - 0.24 : 0.58, phi: 1.28, radius: 92, targetX: 0, targetY: RACK_CENTER_Y, targetZ: 0, fitShift: 0, active: false, x: 0, y: 0 });
   const firstPersonRef = useRef<FirstPersonState>(createFirstPersonState());
-  const firstPersonModeRef = useRef<FirstPersonMode>(variant === 'f' ? 'orbit' : (typeof window !== 'undefined' && (() => {
+  const firstPersonModeRef = useRef<FirstPersonMode>(features.opensAtRear ? 'orbit' : (typeof window !== 'undefined' && (() => {
     try { return window.localStorage.getItem('rack3d-view-mode') === 'standing'; } catch { return false; }
   })() ? 'standing' : 'orbit'));
   const [firstPersonMode, setFirstPersonMode] = useState<FirstPersonMode>(firstPersonModeRef.current);
-  // Lesson F always opens at the rear in orbit view; that must not overwrite the learner's own choice.
+  const [activeView, setActiveView] = useState<ViewName>(features.opensAtRear ? 'rear' : 'front');
+  // Maintenance lessons always open at the rear in orbit view; that must not overwrite the learner's own choice.
   const viewModeChosenRef = useRef(false);
   const heldKeysRef = useRef(new Set<string>());
   const movementFrameRef = useRef<number | null>(null);
@@ -1993,7 +2025,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
   useEffect(() => { railDeviceChoiceRef.current = railDeviceChoice; }, [railDeviceChoice]);
   useEffect(() => {
     firstPersonModeRef.current = firstPersonMode;
-    if (variant === 'f' && !viewModeChosenRef.current) return;
+    if (features.opensAtRear && !viewModeChosenRef.current) return;
     try { window.localStorage.setItem('rack3d-view-mode', firstPersonMode); } catch { /* storage is optional */ }
   }, [firstPersonMode]);
 
@@ -2268,7 +2300,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
         focusCamera(focusedView);
       } else {
         if (!camera.userData.rackFitted) {
-          if (variant === 'f') {
+          if (features.opensAtRear) {
             fitCamera(Math.PI - 0.24, 1.28);
             frameNetworkArea(orbitRef.current, camera.aspect);
           } else fitCamera(narrow ? 0.24 : orbitRef.current.theta, orbitRef.current.phi, orbitRef.current.targetY - orbitRef.current.fitShift);
@@ -2923,7 +2955,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       };
       const audit = () => {
         const canvasRect = renderer.domElement.getBoundingClientRect();
-        const endpoints = allCablingEndpoints(DEVICE_START_US['srv-app02'], {}, {}, hasFourServers(variant), isLessonF(variant));
+        const endpoints = allCablingEndpoints(DEVICE_START_US['srv-app02'], {}, {}, hasFourServers(variant), features.cleanEndpointNames);
         const byId = new Map(endpoints.map((endpoint) => [endpoint.id, endpoint]));
         const endpointRects = new Map<string, ScreenRect>();
         const endpointHitRects = new Map<string, ScreenRect>();
@@ -3148,6 +3180,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
   const setCamera = (name: ViewName) => {
     // There is nothing to look at up close while a switch or PDU is out of the rack.
     if (FIXTURE_IDS.some((deviceId) => deviceId === name && fixtureOf(state, deviceId).position !== 'in')) name = 'rear';
+    setActiveView(name);
     if (firstPersonModeRef.current === 'standing') {
       const sceneData = sceneDataRef.current;
       if (sceneData?.scene.userData.focusView) {
@@ -3190,7 +3223,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     } else {
       const theta = name === 'rear' ? Math.PI - 0.24 : name === 'side' ? Math.PI / 2 : name === 'front' || (hostRef.current && hostRef.current.clientWidth < hostRef.current.clientHeight) ? 0.24 : 0.55;
       fitCameraRef.current(theta, 1.28, RACK_CENTER_Y);
-      if (variant === 'f' && name === 'rear') frameNetworkArea(orbit, cameraRef.current?.aspect ?? 1);
+      if (features.opensAtRear && name === 'rear') frameNetworkArea(orbit, cameraRef.current?.aspect ?? 1);
     }
     hoverTargetRef.current = null;
     setHoverTarget(null);
@@ -3206,7 +3239,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     }
     viewModeChosenRef.current = true;
     // In lesson F the work is behind the rack, so that is where the learner stands first.
-    if (variant === 'f' && next === 'standing') firstPersonRef.current = firstPersonPreset('rear', firstPersonRef.current, serverCenterY(14));
+    if (features.opensAtRear && next === 'standing') firstPersonRef.current = firstPersonPreset('rear', firstPersonRef.current, serverCenterY(14));
     setFirstPersonMode(next);
     if (next === 'orbit') fitCameraRef.current(orbitRef.current.theta, orbitRef.current.phi, orbitRef.current.targetY - orbitRef.current.fitShift, true);
     updateCameraRef.current();
@@ -3260,20 +3293,26 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
         ? `${activeName} đang kéo ra`
         : state.serverPosition === 'cart' ? 'SRV-APP02 trên xe đẩy' : state.serverPosition === 'held' ? 'SRV-APP02 đang được giữ' : state.serverPosition === 'rails-out' ? 'SRV-APP02 đang kéo ra' : 'SRV-APP02 đã vào ray';
   const newInRack = hasFourServers(variant) ? newServerIds.filter((deviceId) => mountOfAny(state, deviceId).position === 'rails-in').length : 0;
-  const headline = variant === 'f' ? 'Sửa kết nối mạng' : variant === 'd' ? 'Lắp bốn server bằng tay' : 'Lắp SRV-APP02 bằng tay';
+  const headline = features.headline;
   // Lesson D starts with SRV-APP02 already installed, so its status counts the new machines instead.
-  const note = variant === 'f' ? 'Nhìn từ phía sau rack' : variant === 'd' && !heldFixtureName && activeMount?.position !== 'held' && activeMount?.position !== 'rails-out'
+  const note = features.deliversNewServers && !heldFixtureName && activeMount?.position !== 'held' && activeMount?.position !== 'rails-out'
     ? `${newInRack}/${newServerIds.length} máy mới đã vào ray`
-    : statusText;
+    : features.note || statusText;
   const railCandidates = [...new Set((['left', 'right'] as const).flatMap((side) => railAttachCandidates(state, side)))];
   const deviceChoices = hasFourServers(variant) ? newServerIds as string[] : railCandidates;
   const networkServerChoices = MOVABLE_DEVICE_IDS.filter((deviceId) => deviceId.startsWith('srv-'));
-  const heldCableId = isLessonF(variant) && selected
-    ? (Object.values(state.cables) as Array<{ endpointId: string; id: string }>).find((cable) => cable.endpointId === selected.id && cableActionsFor(state, cable.id).canTest)?.id
+  const selectedCable = selected
+    ? (Object.values(state.cables) as Array<{ endpointId: string; id: string; connectedTo?: string; kind: 'psu' | 'network' | 'bmc' }>).find((cable) => cable.endpointId === selected.id && !cable.connectedTo)
     : undefined;
-  // Nothing has to be mounted in lesson F, so the mounting tools appear only once something is out of the rack.
-  const allInRack = variant === 'f' && !heldFixtureId && FIXTURE_IDS.every((deviceId) => fixtureOf(state, deviceId).position === 'in')
+  const heldCableId = features.cableTestReplace && selectedCable && variantCableActions(state, variant, selectedCable.id).canTest ? selectedCable.id : undefined;
+  const pulledKindMatches = selectedCable && (staysInHand(features, selectedCable.kind));
+  const selectedCableInHand = Boolean(pulledKindMatches || heldCableId);
+  // Maintenance lessons need only the screwdriver/remove/helper tools once all devices are racked.
+  const allInRack = features.trimmedToolTray && !heldFixtureId && FIXTURE_IDS.every((deviceId) => fixtureOf(state, deviceId).position === 'in')
     && MOVABLE_DEVICE_IDS.every((deviceId) => mountOfAny(state, deviceId).position === 'rails-in');
+  const selectedPduForBreaker = features.pduIndicators
+    ? (selected?.id?.startsWith('pdu-a-') ? 'pdu-a' : selected?.id?.startsWith('pdu-b-') ? 'pdu-b' : connectedFocus ? (state.cables[connectedFocus.cableId]?.connectedTo?.startsWith('pdu-a-') ? 'pdu-a' : state.cables[connectedFocus.cableId]?.connectedTo?.startsWith('pdu-b-') ? 'pdu-b' : null) : null)
+    : null;
   const tools = ([
     { id: 'cage-nut', label: 'Cage nut', icon: '▦' },
     { id: 'rail-left', label: 'Ray trái', icon: '╞' },
@@ -3283,7 +3322,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     { id: 'helper', label: 'Gọi đồng nghiệp', icon: '＋' },
   ] as Array<{ id: RackTool; label: string; icon: string }>).filter((item) => !allInRack || ['screwdriver', 'remove', 'helper'].includes(item.id));
 
-  return <section className="rack-scene panel" aria-label={variant === 'f' ? 'Mô phỏng rack 3D sửa kết nối mạng' : variant === 'd' ? 'Mô phỏng rack 3D bốn server mới' : 'Mô phỏng rack 3D SRV-APP02'}>
+  return <section className="rack-scene panel" aria-label={features.ariaLabel}>
     <div className="rack-scene-head">
       <div><span className="eyebrow">RACK R01 · KHÔNG GIAN 3D</span><h2>{headline}</h2></div>
       <div className="rack-scene-head-actions"><span className="rack-note">{note}</span>{onToggleFullscreen ? <button className="button button-small button-quiet" type="button" onClick={onToggleFullscreen}>{fullscreen ? 'Thu nhỏ' : 'Toàn màn hình'}</button> : null}</div>
@@ -3292,25 +3331,21 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       <div className="rack-tool-tray" aria-label="Khay dụng cụ">
         {tools.map((item) => <button key={item.id} type="button" aria-pressed={item.id === 'helper' ? false : tool === item.id} className={item.id !== 'helper' && tool === item.id ? 'is-selected' : ''} aria-label={item.id === 'cage-nut' ? 'Đặt cage nut' : item.label} onPointerDown={item.id === 'helper' ? undefined : (event) => { beginToolPointerDrag(item.id, event.pointerId, event); }} onClick={item.id === 'helper' ? () => onAction({ type: 'call_helper' }) : () => selectTool(item.id)}><b aria-hidden="true">{item.icon}</b><span>{item.label}</span></button>)}
         {!heldFixtureId && !allInRack ? <button type="button" className={`server-tool ${tool === 'server' ? 'is-selected' : ''}`} aria-pressed={tool === 'server'} aria-label={activeDevice === 'srv-app02' ? 'SRV-APP02: xe đẩy và ray' : `${activeName}: đặt lên ray`} onPointerDown={(event) => { beginToolPointerDrag('server', event.pointerId, event); }} onClick={() => selectTool('server')}><b aria-hidden="true">▰</b><span>{activeDevice === 'srv-app02' ? 'SRV-APP02 · xe đẩy/ray' : `${activeName} · đặt lên ray`}</span></button> : null}
-        {deviceChoices.length > 0 && !allInRack && (variant === 'd' || tool === 'rail-left' || tool === 'rail-right') ? <label className="rack-device-selector">Đang lắp<select aria-label="Đang lắp" value={deviceChoices.includes(railDeviceChoice) ? railDeviceChoice : deviceChoices[0]} onChange={(event) => { const deviceId = event.target.value as SceneDeviceId; railDeviceChoiceRef.current = deviceId; setRailDeviceChoice(deviceId); }}>{deviceChoices.map((deviceId) => <option key={deviceId} value={deviceId}>{DEVICE_NAMES[deviceId]}</option>)}</select></label> : null}
+        {deviceChoices.length > 0 && !allInRack && (features.deliversNewServers || tool === 'rail-left' || tool === 'rail-right') ? <label className="rack-device-selector">Đang lắp<select aria-label="Đang lắp" value={deviceChoices.includes(railDeviceChoice) ? railDeviceChoice : deviceChoices[0]} onChange={(event) => { const deviceId = event.target.value as SceneDeviceId; railDeviceChoiceRef.current = deviceId; setRailDeviceChoice(deviceId); }}>{deviceChoices.map((deviceId) => <option key={deviceId} value={deviceId}>{DEVICE_NAMES[deviceId]}</option>)}</select></label> : null}
       </div>
       <div className="rack-camera-controls" aria-label="Điều khiển camera">
         <button type="button" className="rack-view-toggle" aria-pressed={firstPersonMode === 'standing'} onClick={toggleFirstPersonMode}>{firstPersonMode === 'standing' ? 'Góc nhìn xoay' : 'Góc nhìn đứng'}</button>
         <button type="button" className="rack-guide-trigger" onClick={() => setGuideOpen(true)}>Hướng dẫn thao tác</button>
-        {isLessonF(variant) ? <>
-          <button type="button" onClick={() => setCamera('front')}>Trước</button><button type="button" onClick={() => setCamera('rear')}>Sau</button><button type="button" onClick={() => setCamera('rack')}>Toàn rack</button><button type="button" onClick={() => setCamera('sw-core')}>SW-CORE</button><button type="button" onClick={() => setCamera('sw-mgmt')}>SW-MGMT</button>
-          <label className="rack-camera-server-select">Mặt sau<select aria-label="Máy xem mặt sau" value={railDeviceChoice} onChange={(event) => { const deviceId = event.target.value as SceneDeviceId; railDeviceChoiceRef.current = deviceId; setRailDeviceChoice(deviceId); setCamera('selected-server-rear'); }}>{networkServerChoices.map((deviceId) => <option key={deviceId} value={deviceId}>{DEVICE_NAMES[deviceId]}</option>)}</select></label>
-          <button type="button" onClick={() => setCamera('selected-server-rear')}>Máy sau</button>
-        </> : <>
-          <button type="button" onClick={() => setCamera('front')}>Trước</button><button type="button" onClick={() => setCamera('rear')}>Sau</button><button type="button" onClick={() => setCamera('side')}>Bên</button><button type="button" onClick={() => setCamera('close')}>Cận cảnh</button><button type="button" onClick={() => setCamera('rack')}>Toàn rack</button><button type="button" onClick={() => setCamera('pdu-a')}>PDU A</button><button type="button" onClick={() => setCamera('pdu-b')}>PDU B</button><button type="button" onClick={() => setCamera('sw-mgmt')}>SW-MGMT</button><button type="button" onClick={() => setCamera('sw-core')}>SW-CORE</button><button type="button" onClick={() => setCamera('server-rear')}>Server sau</button><button type="button" onClick={() => setCamera('fs01-rear')}>FS01 sau</button><button type="button" onClick={() => setCamera('db01-rear')}>DB01 sau</button>{variant === 'd' ? <button type="button" onClick={() => setCamera('selected-server-rear')}>Máy đang chọn · sau</button> : null}
-        </>}<button type="button" onClick={() => panFocus('x', -2)} aria-label="Sang trái">←</button><button type="button" onClick={() => panFocus('x', 2)} aria-label="Sang phải">→</button><button type="button" onClick={() => panFocus('y', 2)} aria-label="Nâng góc nhìn">↑</button><button type="button" onClick={() => panFocus('y', -2)} aria-label="Hạ góc nhìn">↓</button>
+        {features.viewButtons.map((view) => <button key={view.id} type="button" onClick={() => setCamera(view.id as ViewName)}>{view.label}</button>)}
+        {features.allServerRearList ? <><label className="rack-camera-server-select">Mặt sau<select aria-label="Máy xem mặt sau" value={railDeviceChoice} onChange={(event) => { const deviceId = event.target.value as SceneDeviceId; railDeviceChoiceRef.current = deviceId; setRailDeviceChoice(deviceId); setCamera('selected-server-rear'); }}>{networkServerChoices.map((deviceId) => <option key={deviceId} value={deviceId}>{DEVICE_NAMES[deviceId]}</option>)}</select></label><button type="button" onClick={() => setCamera('selected-server-rear')}>Máy sau</button></> : null}
+        <button type="button" onClick={() => panFocus('x', -2)} aria-label="Sang trái">←</button><button type="button" onClick={() => panFocus('x', 2)} aria-label="Sang phải">→</button><button type="button" onClick={() => panFocus('y', 2)} aria-label="Nâng góc nhìn">↑</button><button type="button" onClick={() => panFocus('y', -2)} aria-label="Hạ góc nhìn">↓</button>
       </div>
     </div>
     <div className="rack-scene-feedback" role="status" aria-live="polite"><span aria-hidden="true">↳</span>{feedback}</div>
     <div className={`rack-cabling-status ${selected || connectedFocus || cableInHand || hoverEndpoint ? '' : 'rack-cabling-status-empty'}`} role="status" aria-hidden={!selected && !connectedFocus && !cableInHand && !hoverEndpoint}>
       {cableInHand ? <span>Đang cầm dây từ <strong>{cableInHand}</strong> · chạm đầu kia, xoay góc nhìn hoặc hủy</span> : null}
       {!cableInHand && hoverEndpoint ? <span>Rê trên cổng: <strong>{hoverEndpoint}</strong></span> : null}
-      {!cableInHand && selected ? <><span>{heldCableId ? 'Đang cầm' : 'Đã chọn'}: <strong>{selected.label}</strong></span>{heldCableId ? <><button className="button button-small button-quiet" type="button" onClick={() => onAction({ type: 'test_cable', cableId: heldCableId })}>Thử dây</button><button className="button button-small button-quiet" type="button" onClick={() => onAction({ type: 'replace_cable', cableId: heldCableId })}>Thay dây mới</button></> : null}</> : null}
+      {!cableInHand && selected ? <><span>{selectedCableInHand ? 'Đang cầm' : 'Đã chọn'}: <strong>{selected.label}</strong></span>{heldCableId ? <><button className="button button-small button-quiet" type="button" onClick={() => onAction({ type: 'test_cable', cableId: heldCableId })}>Thử dây</button><button className="button button-small button-quiet" type="button" onClick={() => onAction({ type: 'replace_cable', cableId: heldCableId })}>Thay dây mới</button></> : null}</> : null}
       {!cableInHand && connectedFocus ? <><span>Đang xem: <strong>{connectedFocus.label}</strong></span><button className="button button-small button-danger" type="button" onClick={() => onRequestDisconnect(connectedFocus.cableId)}>Rút dây</button></> : null}
       {cableInHand ? <button className="button button-small button-quiet" type="button" onClick={() => { dragRef.current = null; cableDragRef.current = null; setCableInHand(null); setHoverEndpoint(null); hoverEndpointRef.current = null; onClearEndpointSelection(); }}>Hủy cắm</button> : null}
       {!cableInHand && selected ? <button className="button button-small button-quiet" type="button" onClick={onClearEndpointSelection}>Bỏ chọn</button> : null}
@@ -3320,6 +3355,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       {tool && hoverTarget ? <div className="rack-target-chip">{targetReadout(hoverTarget)}</div> : null}
     </div>
     <div className="rack-action-stack">
+      {features.pduIndicators ? (['pdu-a', 'pdu-b'] as const).filter((pduId) => state.breakerTripped?.[pduId] && (activeView === pduId || selectedPduForBreaker === pduId)).map((pduId) => <button key={`reset-${pduId}`} className="rack-lift-rails button button-primary" type="button" onClick={() => onAction({ type: 'reset_breaker', pduId })}>Đóng lại aptomat {pduId === 'pdu-a' ? 'PDU A' : 'PDU B'}</button>) : null}
       {railsOutDevices.map((deviceId) => <button key={deviceId} className="rack-lift-rails button button-quiet" type="button" onClick={() => onAction({ type: 'unseat_server', ...(deviceId === 'srv-app02' ? {} : { deviceId }) })}>Nhấc khỏi ray · {DEVICE_NAMES[deviceId]}</button>)}
       {FIXTURE_IDS.map((fixtureId) => {
         const mount = fixtureOf(state, fixtureId);
@@ -3336,10 +3372,10 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
       </div> : null}
     </div>
     <div className="rack-stage-hint">Chạm dụng cụ rồi chạm đích, hoặc kéo trực tiếp. {firstPersonMode === 'standing' ? 'Kéo chỗ trống để nhìn quanh · W A S D để đi · bánh xe / hai ngón để tiến lùi.' : 'Kéo nền để xoay · bánh xe / hai ngón để zoom.'}</div>
-    <div className="rack-scene-footer"><span>{variant === 'f' ? 'Hai vạch xanh hai bên cổng là đèn link.' : variant === 'd' ? 'Bài D · chọn đúng máy và chiều cao U trước khi lắp.' : 'Server nặng 24 kg.'}</span><button className="button button-small button-quiet" type="button" onClick={onShowTicket}>Xem phiếu</button></div>
+    <div className="rack-scene-footer"><span>{features.footer}</span><button className="button button-small button-quiet" type="button" onClick={onShowTicket}>Xem phiếu</button></div>
     {guideOpen ? <div className="modal-backdrop rack-guide-backdrop" role="presentation"><section className="guide-dialog" role="dialog" aria-modal="true" aria-labelledby="rack-guide-title">
       <div className="guide-dialog-head"><div><span className="eyebrow">THAO TÁC RACK 3D</span><h2 id="rack-guide-title">Hướng dẫn thao tác</h2></div><button ref={guideCloseRef} className="button button-quiet" type="button" onClick={() => setGuideOpen(false)}>Đóng</button></div>
-      <div className="guide-dialog-content">{(variant === 'f' ? LESSON_F_GUIDE : variant === 'd' ? [LESSON_D_GUIDE, ...GUIDE_SECTIONS] : GUIDE_SECTIONS).map(([title, content]) => <details key={title}><summary>{title}</summary><div>{content}</div></details>)}</div>
+      <div className="guide-dialog-content">{features.guide.map(([title, content]) => <details key={title}><summary>{title}</summary><div>{typeof content === 'string' ? content : <ol>{content.map((step) => <li key={step}>{step}</li>)}</ol>}</div></details>)}</div>
     </section></div> : null}
   </section>;
 }
