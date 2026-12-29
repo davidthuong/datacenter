@@ -123,6 +123,7 @@ KIỂM TRA: `OK` khi hệ điều hành chạy, không thì `LỖI`. Độ rộn
 PING srv-app05 (10.20.30.65) 56(84) bytes of data.
 64 bytes from 10.20.30.65: icmp_seq=1 ttl=64 time=0.41 ms
 …
+
 --- srv-app05 ping statistics ---
 4 packets transmitted, 4 received, 0% packet loss, time 3004ms
 rtt min/avg/max/mdev = 0.410/0.410/0.410/0.000 ms
@@ -137,7 +138,7 @@ không trả lời: mỗi gói `From 10.20.30.10 icmp_seq=1 Destination Host Unr
 Mem:           220Gi        30Gi       149Gi       1.1Gi        41Gi       188Gi
 Swap:          8.0Gi          0B       8.0Gi
 ```
-T = floor(GB×0.982) (256 → 251, 224 → 220, 240 → 235); used = floor(T×0.14); buff/cache = floor(T×0.19); free = T−used−buff; available = T−used−2. Cột đầu kết thúc ở cột 20, mỗi cột sau rộng 12, canh phải. `free` không `-h`: cùng số nhân 1048576 (shared 1153434, swap 8388604).
+T = floor(GB×0.9825) (256 → 251, 224 → 220, 240 → 235); used = floor(T×0.14); buff/cache = floor(T×0.19); free = T−used−buff; available = T−used−2. Cột đầu kết thúc ở cột 20, mỗi cột sau rộng 12, canh phải. `free` không `-h`: cùng số nhân 1048576 (shared 1153434, swap 8388604).
 
 `sudo dmidecode -t memory` (hoặc `-t 17`): đầu ra
 ```

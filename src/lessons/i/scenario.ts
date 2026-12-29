@@ -34,7 +34,7 @@ const recorded = { partNumber: RECORDED_PART, label: 'NB-M32R · 32 GB 2Rx4 DDR4
 
 function startingDimms(): Dimm[] {
   return [
-    ...whiteSlots.map((slot): Dimm => ({ ...recorded, id: `dimm-${slot.toLowerCase()}`, faulty: slot === 'A3', place: { type: 'slot', slot, locked: true } })),
+    ...whiteSlots.map((slot): Dimm => ({ ...recorded, label: `NB-M32R · từ khe ${slot}`, id: `dimm-${slot.toLowerCase()}`, faulty: slot === 'A3', place: { type: 'slot', slot, locked: true } })),
     { ...recorded, id: 'new-r32', faulty: false, place: { type: 'table' } },
     { id: 'new-l32', partNumber: 'NB-M32L', label: 'NB-M32L · 32 GB 4DRx4 DDR4-3200 LRDIMM', sizeGb: 32, generation: 'DDR4', kind: 'LRDIMM', speed: 3200, ranks: 8, faulty: false, place: { type: 'table' } },
     { id: 'new-r16', partNumber: 'NB-M16R', label: 'NB-M16R · 16 GB 1Rx4 DDR4-2933 RDIMM', sizeGb: 16, generation: 'DDR4', kind: 'RDIMM', speed: 2933, ranks: 1, faulty: false, place: { type: 'table' } },
