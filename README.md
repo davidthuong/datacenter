@@ -31,6 +31,7 @@ Mở địa chỉ Vite hiển thị trong terminal.
 | F | Sáng nay mất mạng: lần dây sau rack 3D và gõ lệnh switch để tìm nguyên nhân, sửa về đúng hồ sơ | `#/bai/f` |
 | G | Cắt điện nhánh A: đối chiếu hai nhánh nguồn, phối hợp thợ điện và theo dõi rack trong lúc bảo trì | `#/bai/g` |
 | H | Cài lại server từ xa qua BMC, giữ DATA và đưa dịch vụ backup chạy lại | `#/bai/h` |
+| I | Server tự khởi động lại trong đêm: đọc nhật ký BMC, rút server khỏi cụm web, mở nắp thay linh kiện hỏng | `#/bai/i` |
 
 Mỗi bài có tiến độ riêng (lưu trong `localStorage`), gợi ý ba mức chỉ hiện khi bấm, và màn kết quả chấm theo tiêu chí. Nút **Làm lại** xóa tiến độ của bài đang mở.
 
@@ -78,6 +79,13 @@ Mỗi bài có tiến độ riêng (lưu trong `localStorage`), gợi ý ba mứ
 - Terminal bắt đầu trên laptop (tải ISO, kiểm tra mã, khoá SSH) và chuyển sang server khi SSH vào được. Gõ `help` ở mỗi bên để xem lệnh có trong bài.
 - Bôi đen rồi `Ctrl+C` để chép từ Terminal, `Ctrl+V` để dán.
 - BMC, trình cài và `nebula-backup` là sản phẩm hư cấu. Cài đặt, tải và khởi động xong ngay, chỉ đồng hồ mô phỏng chạy.
+
+## Bài I: server tự khởi động lại trong đêm
+
+- Cảnh 3D: hai server giống nhau trong rack, mặt sau không có nhãn tên. Kéo máy ra trên ray, mở nắp, nhấc tấm dẫn gió rồi mới tới linh kiện bên trong. Đồ tháo ra nằm ở góc nhìn **Bàn linh kiện**.
+- Địa chỉ BMC và cấu hình chuẩn của server nằm trong tab **Hồ sơ**. Dưới mỗi nút BMC có tên tương ứng trên iDRAC và iLO.
+- Terminal trên laptop: `lb` rút hoặc đưa server vào cụm web, `ssh` vào server. Gõ `help` ở mỗi bên để xem lệnh.
+- Thời gian chỉ trôi khi bạn thao tác hoặc chờ (`wait 5`, nút **Chờ 5 phút**).
 
 ## Kiểm thử
 

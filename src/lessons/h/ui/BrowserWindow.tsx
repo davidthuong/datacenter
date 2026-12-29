@@ -3,6 +3,8 @@ import { backupRecord, fileSize, isoFiles, serverRecords } from '../engine';
 import type { ServerRecord } from '../scenario';
 import type { Action, BootChoice, PowerOp, State } from '../types';
 import { ConfirmDialog, type OpenFile } from './dialogs';
+import { RealNames } from '../../../shell/RealNames';
+import { bmcNamesNote } from '../../../shell/bmc-names';
 import { RemoteConsole } from './RemoteConsole';
 import { ServerFront } from './ServerFront';
 
@@ -56,7 +58,7 @@ function PowerPage({ record, powered, onRun }: { record: ServerRecord; powered: 
         {(Object.keys(powerLabels) as PowerOp[]).map((op) => (
           <li key={op}>
             <button className="lesson-h-page-button" type="button" disabled={(op === 'on') === powered} onClick={() => (op === 'on' ? onRun(op) : setAsking(op))}>{powerLabels[op]}</button>
-            <span>{powerNotes[op]}</span>
+            <span>{powerNotes[op]}<RealNames of={op} /></span>
           </li>
         ))}
       </ul>
@@ -70,6 +72,7 @@ function MediaPage({ state, dispatch }: Pick<BmcProps, 'state' | 'dispatch'>) {
   return (
     <div className="lesson-h-page">
       <p>Gắn một file ISO trong thư mục <code>~/iso</code> của laptop làm ổ CD của máy.</p>
+      <RealNames of="media" />
       {files.length === 0 ? <p>Thư mục không có file ISO nào.</p> : null}
       <ul className="lesson-h-media-list">
         {files.map((file) => (
@@ -94,6 +97,7 @@ function BootPage({ state, dispatch }: Pick<BmcProps, 'state' | 'dispatch'>) {
           <label key={choice}><input type="radio" name="lesson-h-boot" checked={state.boot === choice} onChange={() => dispatch({ type: 'set_boot', choice })} />{bootLabels[choice]}</label>
         ))}
       </fieldset>
+      <RealNames of="boot" />
     </div>
   );
 }
@@ -121,7 +125,8 @@ function BmcPages({ state, record, dispatch, onOpenFile }: BmcProps & { record: 
         {section === 'power' ? <PowerPage record={record} powered={powered} onRun={runPower} /> : null}
         {section === 'media' ? (own ? <MediaPage state={state} dispatch={dispatch} /> : denied) : null}
         {section === 'boot' ? (own ? <BootPage state={state} dispatch={dispatch} /> : denied) : null}
-        {section === 'console' ? <RemoteConsole state={state} record={record} powered={powered} dispatch={dispatch} onOpenFile={onOpenFile} /> : null}
+        {section === 'console' ? <><RemoteConsole state={state} record={record} powered={powered} dispatch={dispatch} onOpenFile={onOpenFile} /><RealNames of="console" /></> : null}
+        {section === 'power' || section === 'console' || (own && section !== 'overview') ? <p className="real-names">{bmcNamesNote}</p> : null}
       </div>
     </div>
   );

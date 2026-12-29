@@ -169,6 +169,7 @@ chưa mở đúng BMC → ISO tải dở → gắn ISO → chọn CD ảo → kh
 - Console từ xa trông như màn hình máy chủ: chữ đơn cách, nền đen; trình cài và biểu mẫu mạng nằm trong khung đó nhưng dùng ô nhập và nút thật.
 - Tắt mềm, ngắt nguồn, khởi động lại cứng và bắt đầu cài đều hỏi xác nhận. Hộp hỏi nêu serial hoặc tên ổ, không nói thao tác đó đúng hay sai.
 - Trang BMC không cảnh báo hộ là sai máy, sai ISO hay sai ổ.
+- Dưới nút nguồn, ổ ảo, khởi động và console có chữ nhỏ ghi tên tương ứng trên iDRAC và iLO (`src/shell/bmc-names.ts`). Tên nút của Nebula RMC giữ nguyên.
 - Đọc và bấm được ở 390px, không cuộn ngang.
 
 ## Giản lược
