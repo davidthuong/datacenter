@@ -76,7 +76,7 @@ export default function LessonHWorkbench({ state, prompt, feedback, ticket, disp
           <div className={panelClass('records')}><RecordsPanel /></div>
           <div className={panelClass('hints')}>{hintContent}</div>
         </div>
-        <div className={panelClass('terminal')}><TerminalPanel prompt={prompt} onCommand={runTerminal} phoneFontSize={11} quickCommands={['help', 'ls -lh', 'ssh ', 'sudo ']} /></div>
+        <div className={panelClass('terminal')}><TerminalPanel prompt={prompt} onCommand={runTerminal} phoneFontSize={10} quickCommands={['help', 'ls -lh', 'ssh ', 'sudo ']} /></div>
       </div>
       {file ? <FileEditor file={file} onChange={(content) => setFile({ ...file, content })} onClose={() => setFile(null)} onSave={() => { dispatch({ type: 'save_file', via: file.via, path: file.path, content: file.content }); setFile(null); }} /> : null}
     </div>

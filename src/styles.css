@@ -548,7 +548,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .lesson-h-editor { width: min(860px, 100%); }
 .lesson-h-editor .lesson-h-product-label { color: var(--muted); }
 .lesson-h-editor h2 { margin: 4px 0 12px; font: 600 16px var(--mono); overflow-wrap: anywhere; }
-.lesson-h-editor textarea { display: block; width: 100%; height: min(420px, 50dvh); padding: 12px; border: 1px solid #2a474d; background: #061016; color: var(--ink); font: 13px/1.6 var(--mono); resize: none; }
+.lesson-h-editor textarea { display: block; color-scheme: dark; width: 100%; height: min(420px, 50dvh); padding: 12px; border: 1px solid #2a474d; background: #061016; color: var(--ink); font: 13px/1.6 var(--mono); resize: none; }
 /* On a wide screen the editor covers the BMC side only, so the UUIDs printed in the terminal stay readable. */
 @media (min-width: 1100px) {
   .lesson-h-modal-backdrop:has(> .lesson-h-editor) { justify-items: start; background: rgba(1, 8, 11, .3); }
