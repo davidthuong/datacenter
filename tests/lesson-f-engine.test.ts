@@ -85,6 +85,20 @@ describe('Lesson F actions, connectivity, and replay', () => {
     expect(unplug.state.cables['srv-web01-psu1'].connectedTo).toBeUndefined();
   });
 
+  it.each([{ type: 'power_off' }, { type: 'power_off', deviceId: 'srv-app02' }] as const)('takes SRV-APP02 off the network when it is powered off (%o)', (action) => {
+    const state = createState();
+    expect(ping(state, '10.20.30.42').success).toBe(true);
+    const off = apply(state, action).state as State;
+    expect(devicePowerState(off, 'srv-app02')).toBe(false);
+    expect(linkStatus(off, 'srv-app02-nic1').up).toBe(false);
+    expect(ping(off, '10.20.30.42').success).toBe(false);
+    expect(ping(off, '10.20.99.42').success).toBe(true);
+    expect(off.incidents.map((incident) => incident.targetId)).toEqual(expect.arrayContaining(['srv-app02', '10.20.30.42']));
+    expect(evaluate(off).criteria.find((criterion) => criterion.id === 'safety')?.passed).toBe(false);
+    const on = apply(off, { type: 'press_power', deviceId: 'srv-app02' }).state as State;
+    expect(ping(on, '10.20.30.42').success).toBe(true);
+  });
+
   it('reports true physical links separately from VLAN reachability and fault state', () => {
     const state = createState();
     expect(linkStatus(state, 'sw-core-port-16').up).toBe(true);

@@ -197,13 +197,15 @@ function cablePhysicalLinkUp(state: State, cableId: string): boolean {
   if (targetConfig?.shutdown || source.shutdown) return false;
   const owner = source.deviceId;
   if (owner.startsWith('srv-')) {
-    const powered = source.kind === 'bmc' ? hasStandbyPower(state, owner) : lessonDDevicePowerState(state, owner);
+    const powered = source.kind === 'bmc' ? hasStandbyPower(state, owner) : devicePowerState(state, owner);
     if (!powered) return false;
   }
   return true;
 }
 
 export function devicePowerState(state: State, deviceId: string): boolean {
+  // Lesson C only answers "has a feed" for SRV-APP02; its power button lives in poweredOn.
+  if (deviceId === 'srv-app02' && !state.poweredOn) return false;
   return lessonDDevicePowerState(state, deviceId);
 }
 
@@ -281,7 +283,7 @@ function addPowerOffIncident(state: State, before: Record<string, boolean>, afte
 function outageCause(record: typeof connectionRecords[number], action?: Action): string {
   if (!action) return '';
   if (action.type === 'disconnect_cable' && action.cableId === record.cableId) return ' do rút dây';
-  if (action.type === 'power_off' && cableOwnerId(record.cableId) === action.deviceId) return ' do tắt nguồn máy';
+  if (action.type === 'power_off' && cableOwnerId(record.cableId) === (action.deviceId ?? 'srv-app02')) return ' do tắt nguồn máy';
   if (action.type === 'command') {
     const line = action.line.toLocaleLowerCase();
     if (line.includes('shutdown') || line === 'shut' || line === 'shutd' || line.includes('no shut')) return ` do đổi trạng thái cổng ${record.portId ? interfaceName(record.portId) : record.port}`;
