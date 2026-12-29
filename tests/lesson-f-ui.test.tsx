@@ -54,7 +54,7 @@ describe('Lesson F UI', () => {
     expect(screen.getAllByRole('row')).toHaveLength(13);
     expect(screen.getByText('SW-CORE Gi1/0/10')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'BMC' })).not.toBeInTheDocument();
-    expect(screen.getByText('VLAN')).toBeInTheDocument();
+    expect(screen.getAllByText('VLAN')).toHaveLength(13); // the header plus a phone-only prefix on each of the 12 rows
   });
 
   it('exposes 12 label selects and the unplugged cable actions', async () => {
