@@ -16,7 +16,7 @@ const RackScene = lazy(() => import('./scene/RackScene'));
 import { TicketPanel } from '../../shell/TicketPanel';
 
 type SelectedEndpoint = { id: string; label: string } | null;
-type PendingDisconnect = { cableId: string; label: string } | null;
+type PendingDisconnect = { cableId: string; label: string; warning?: string } | null;
 type PendingPowerOff = { deviceId: string; label: string } | null;
 type DrawerTab = 'ticket' | 'hints' | 'profile' | 'cabling' | 'bmc' | 'labels' | 'terminal';
 
@@ -179,7 +179,7 @@ function CrashCart({ state, dispatch, panelRef, focusToken, onClose }: { state: 
 
 function DisconnectDialog({ pending, onCancel, onConfirm }: { pending: PendingDisconnect; onCancel: () => void; onConfirm: () => void }) {
   if (!pending) return null;
-  return <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Xác nhận rút dây"><div className="confirm-modal"><span className="modal-mark">!</span><h2 id="disconnect-title">Xác nhận rút dây</h2><p>Bạn sắp rút {pending.label}. Thao tác này sẽ được ghi nhận trong mô phỏng.</p><div className="modal-actions"><button className="button button-quiet" type="button" onClick={onCancel}>Hủy</button><button className="button button-danger" type="button" onClick={onConfirm}>Xác nhận rút</button></div></div></div>;
+  return <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Xác nhận rút dây"><div className="confirm-modal"><span className="modal-mark">!</span><h2 id="disconnect-title">Xác nhận rút dây</h2><p>Bạn sắp rút {pending.label}. {pending.warning ?? 'Thao tác này sẽ được ghi nhận trong mô phỏng.'}</p><div className="modal-actions"><button className="button button-quiet" type="button" onClick={onCancel}>Hủy</button><button className="button button-danger" type="button" onClick={onConfirm}>Xác nhận rút</button></div></div></div>;
 }
 
 function PowerOffDialog({ pending, onCancel, onConfirm }: { pending: PendingPowerOff; onCancel: () => void; onConfirm: () => void }) {
@@ -216,14 +216,23 @@ export default function LessonCWorkbench({ state, prompt, feedback, ticket, disp
     onEndpointSelection?.(null);
   };
 
+  const unplug = (cableId: string) => {
+    const cable = state.cables[cableId];
+    dispatch({ type: 'disconnect_cable', cableId });
+    setConnectedFocus(null);
+    if (!isLessonF(variant) || !cable || cable.kind === 'psu') return;
+    // Pulling a network plug leaves it in your hand, ready for a port, a cable test or a replacement.
+    setSelected({ id: cable.endpointId, label: endpointName(state, cable.endpointId, variant) });
+    onEndpointSelection?.(cable.endpointId);
+  };
   const requestDisconnect = (cableId: string) => {
     const cable = state.cables[cableId];
     if (!cable) return;
     const cableLabel = `${endpointName(state, cable.endpointId, variant)} → ${cable.connectedTo ? endpointName(state, cable.connectedTo, variant) : 'chưa cắm'}`;
-    const hasLink = variant === 'f' && cable.kind === 'network' && fLinkStatus(state, cable.endpointId).up;
-    const label = hasLink ? `Dây này đang có link · ${cableLabel}` : cableLabel;
-    if (hasLink || cable.endpointId.startsWith('fs01-') || cable.endpointId.startsWith('db01-')) setPendingDisconnect({ cableId, label });
-    else { dispatch({ type: 'disconnect_cable', cableId }); setConnectedFocus(null); }
+    const hasLink = variant === 'f' && cable.kind !== 'psu' && fLinkStatus(state, cable.endpointId).up;
+    const risky = isLessonF(variant) ? hasLink || cable.kind === 'psu' : cable.endpointId.startsWith('fs01-') || cable.endpointId.startsWith('db01-');
+    if (risky) setPendingDisconnect({ cableId, label: cableLabel, ...(hasLink ? { warning: 'Dây này đang có link. Nếu máy đang chạy tốt, rút ra là máy mất mạng.' } : {}) });
+    else unplug(cableId);
   };
 
   const closeDrawer = () => setDrawerOpen(false);
@@ -268,7 +277,7 @@ export default function LessonCWorkbench({ state, prompt, feedback, ticket, disp
     />
   </Suspense>;
   const dialogs = <>
-    <DisconnectDialog pending={pendingDisconnect} onCancel={() => setPendingDisconnect(null)} onConfirm={() => { if (pendingDisconnect) dispatch({ type: 'disconnect_cable', cableId: pendingDisconnect.cableId }); setPendingDisconnect(null); setConnectedFocus(null); }} />
+    <DisconnectDialog pending={pendingDisconnect} onCancel={() => setPendingDisconnect(null)} onConfirm={() => { if (pendingDisconnect) unplug(pendingDisconnect.cableId); setPendingDisconnect(null); }} />
     <PowerOffDialog pending={pendingPowerOff} onCancel={() => setPendingPowerOff(null)} onConfirm={() => { if (pendingPowerOff) dispatch({ type: 'power_off', deviceId: pendingPowerOff.deviceId }); setPendingPowerOff(null); }} />
   </>;
   const crashCartPlugged = state.console === 'crash-cart' && state.crashCartOpen;

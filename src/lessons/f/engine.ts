@@ -317,7 +317,7 @@ function applyCableSpecial(state: State, action: { type: 'test_cable' | 'replace
   }
   delete state.cableFaults[action.cableId];
   delete state.cables[action.cableId].label;
-  return pass(state, 'Đã thay dây mới. Dây chưa có nhãn; hãy dán nhãn theo hồ sơ.', [event('info', 'cable-replaced', 'Đã thay dây mới.')]);
+  return pass(state, 'Đã thay dây mới. Dây chưa có nhãn; hãy dán nhãn theo hồ sơ.', [event('info', 'cable-replaced', 'Đã thay dây mới, dây chưa có nhãn.')]);
 }
 
 function resolveCableAndTarget(state: State, first: string, second: string): { cable?: Cable; target?: string } {
@@ -474,8 +474,8 @@ function nextRepairStep(state: State, record: (typeof connectionRecords)[number]
   const look = `Nhìn cổng ${record.portNumber} của ${device} ở mặt sau rack: đèn link có sáng không, đầu cắm có vào hết không?`;
   if (cable.connectedTo !== record.portId) {
     if (!cable.connectedTo) {
-      if (state.cableFaults[record.cableId] === 'broken') return { where: `Dây ${name} đang rút. Thử dây trước khi cắm lại.`, fix: `Chọn cổng ${record.port} phía ${record.server}, bấm Thử dây rồi Thay dây mới, cắm vào ${device} cổng ${record.portNumber} và dán lại nhãn.` };
-      return { where: `Dây ${name} đang rút.`, fix: `Bấm cổng ${record.port} phía ${record.server} rồi bấm ${device} cổng ${record.portNumber} để cắm lại.` };
+      if (state.cableFaults[record.cableId] === 'broken') return { where: `Dây ${name} đang rút. Thử dây trước khi cắm lại.`, fix: `Bấm Thử dây rồi Thay dây mới, cắm vào ${device} cổng ${record.portNumber} và dán lại nhãn. Không thấy nút thì bấm cổng ${record.port} phía ${record.server} trước.` };
+      return { where: `Dây ${name} đang rút.`, fix: `Đang cầm dây thì bấm thẳng vào ${device} cổng ${record.portNumber} để cắm lại. Lỡ bỏ chọn thì bấm cổng ${record.port} phía ${record.server} trước.` };
     }
     return {
       where: `Dùng show mac address-table để biết ${name} đang ở cổng nào, rồi so với tab Hồ sơ.`,
@@ -487,7 +487,7 @@ function nextRepairStep(state: State, record: (typeof connectionRecords)[number]
   if (ping(state, record.ip).success) return undefined;
   const fault = state.cableFaults[record.cableId];
   if (fault === 'loose') return { where: look, fix: `Đầu cắm ở ${device} cổng ${record.portNumber} bị lỏng: bấm vào dây, chọn Rút dây, rồi cắm lại đúng cổng đó.` };
-  if (fault === 'broken') return { where: look, fix: `Rút dây ${name}, chọn cổng ${record.port} phía ${record.server}, bấm Thử dây rồi Thay dây mới; cắm lại ${device} cổng ${record.portNumber} và dán nhãn.` };
+  if (fault === 'broken') return { where: look, fix: `Rút dây ${name}, bấm Thử dây rồi Thay dây mới; cắm lại ${device} cổng ${record.portNumber} và dán nhãn.` };
   return { where: `Cổng và dây đã đúng. Kiểm tra nguồn của ${record.server} và ${device}.`, fix: `Bảo đảm ${record.server} và ${device} nằm trong rack, đủ vít, có điện và đã bật.` };
 }
 
@@ -532,12 +532,12 @@ export function hints(state: State): string[] {
   if (state.incidents.length) return [
     'Mạng đã đúng hồ sơ, nhưng trong lúc sửa có máy chạy tốt bị gián đoạn nên mục An toàn không đạt.',
     'Ghi lại sự cố đó trong phiếu như khi làm thật.',
-    `${state.incidents[0].message} Đóng phiếu để xem kết quả, hoặc bấm Làm lại để làm lại từ đầu.`,
+    `${state.incidents[0].message} Đóng ticket để xem kết quả, hoặc bấm Làm lại để làm lại từ đầu.`,
   ];
   return [
     'Rà soát kết quả và ghi chú bàn giao phiếu.',
     'Ghi rõ tên từng máy bị lỗi, nguyên nhân và việc đã sửa.',
-    'Mở tab Phiếu, nhập ghi chú có đủ FS01, WEB01, APP03 và BACKUP01 rồi bấm Đóng phiếu.',
+    'Mở tab Phiếu, nhập ghi chú có đủ FS01, WEB01, APP03 và BACKUP01 rồi bấm Đóng ticket.',
   ];
 }
 
@@ -845,6 +845,7 @@ function saveRunningConfig(state: State): Transition & { state: State; output: s
 function execCommand(state: State, tokens: string[], original: string): Transition & { state: State; output: string } {
   if (!tokens.length) return fail(state, 'incomplete-command', '% Incomplete command.');
   try {
+    if (tokens[0].toLocaleLowerCase() === 'ping') throw new Error(`${original}: chưa được mô phỏng trên switch. Gõ exit để về laptop rồi ping.`);
     if (['reload', 'spanning-tree'].some((name) => name.startsWith(tokens[0].toLocaleLowerCase()))) {
       throw new Error(`${original}: chưa được mô phỏng.`);
     }

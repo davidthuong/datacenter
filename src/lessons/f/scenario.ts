@@ -41,7 +41,7 @@ export const networkCableLabelOptions: Record<string, string[]> = Object.fromEnt
     `${row.server}:${row.port} > ${otherSwitch}:${row.portNumber}`,
   ];
   // Keep the correct answer at a variable position so it cannot be selected by index.
-  const rotation = index % options.length;
+  const rotation = (index + 2) % options.length;
   return [row.cableId, [...options.slice(rotation), ...options.slice(0, rotation)]];
 }));
 

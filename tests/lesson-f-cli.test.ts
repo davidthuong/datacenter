@@ -85,6 +85,10 @@ describe('Lesson F CLI answers the habits of a network admin', () => {
       expect(runCommand(onSwitch(), line).output).toMatch(/chưa được mô phỏng. Dùng /);
     }
   });
+  it('sends a ping typed on the switch back to the laptop', () => {
+    expect(runCommand(onSwitch(), 'ping 10.20.30.61').output).toMatch(/về laptop rồi ping/);
+    expect(runCommand(runCommand(onSwitch(), 'conf t').state, 'do ping 10.20.30.61').output).toMatch(/về laptop rồi ping/);
+  });
   it('answers a trailing question mark with help', () => {
     expect(runCommand(onSwitch(), 'show ?').output).toContain('show vlan brief');
   });

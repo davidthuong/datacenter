@@ -1252,7 +1252,7 @@ function updateCablingScene(sceneData: SceneData, state: any, variant: RackLesso
         cablingGroup.add(plug);
       }
     }
-    const displayLabel = (cable.label ?? cable.name).replace(' > ', '\n');
+    const displayLabel = variant === 'f' && !cable.label ? 'chưa\ncó nhãn' : (cable.label ?? cable.name).replace(' > ', '\n');
     const crowdedSwitch = hasFourServers(variant) && Boolean(focusDeviceId?.startsWith('sw-'));
     const label = textSprite(displayLabel, '#d7e8e7', 5, crowdedSwitch ? 0.84 : from.deviceId === focusDeviceId || to.deviceId === focusDeviceId ? 1.2 : 0.9, false);
     label.name = `cable-label:${cable.id}`;
@@ -3267,7 +3267,10 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     : statusText;
   const railCandidates = [...new Set((['left', 'right'] as const).flatMap((side) => railAttachCandidates(state, side)))];
   const deviceChoices = hasFourServers(variant) ? newServerIds as string[] : railCandidates;
-  const networkServerChoices = ['srv-app02', 'srv-fs01', 'srv-db01', ...newServerIds].filter((deviceId) => Object.values(state.cables as Record<string, { kind: string; id: string; endpointId: string }>).some((cable) => cable.kind === 'network' && (cable.id.startsWith(deviceId) || cable.endpointId.startsWith(deviceId))));
+  const networkServerChoices = MOVABLE_DEVICE_IDS.filter((deviceId) => deviceId.startsWith('srv-'));
+  const heldCableId = isLessonF(variant) && selected
+    ? (Object.values(state.cables) as Array<{ endpointId: string; id: string }>).find((cable) => cable.endpointId === selected.id && cableActionsFor(state, cable.id).canTest)?.id
+    : undefined;
   // Nothing has to be mounted in lesson F, so the mounting tools appear only once something is out of the rack.
   const allInRack = variant === 'f' && !heldFixtureId && FIXTURE_IDS.every((deviceId) => fixtureOf(state, deviceId).position === 'in')
     && MOVABLE_DEVICE_IDS.every((deviceId) => mountOfAny(state, deviceId).position === 'rails-in');
@@ -3307,11 +3310,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     <div className={`rack-cabling-status ${selected || connectedFocus || cableInHand || hoverEndpoint ? '' : 'rack-cabling-status-empty'}`} role="status" aria-hidden={!selected && !connectedFocus && !cableInHand && !hoverEndpoint}>
       {cableInHand ? <span>Đang cầm dây từ <strong>{cableInHand}</strong> · chạm đầu kia, xoay góc nhìn hoặc hủy</span> : null}
       {!cableInHand && hoverEndpoint ? <span>Rê trên cổng: <strong>{hoverEndpoint}</strong></span> : null}
-      {!cableInHand && selected ? <><span>Đã chọn: <strong>{selected.label}</strong></span>{isLessonF(variant) && (() => {
-        const cableId = selected.id in state.cables ? selected.id : (Object.values(state.cables) as Array<{ endpointId: string; id: string }>).find((cable) => cable.endpointId === selected.id)?.id;
-        const actions = cableId ? cableActionsFor(state, cableId) : { canTest: false, canReplace: false };
-        return actions.canTest || actions.canReplace ? <><button className="button button-small button-quiet" type="button" onClick={() => cableId && onAction({ type: 'test_cable', cableId })}>Thử dây</button><button className="button button-small button-primary" type="button" onClick={() => cableId && onAction({ type: 'replace_cable', cableId })}>Thay dây mới</button></> : null;
-      })()}</> : null}
+      {!cableInHand && selected ? <><span>{heldCableId ? 'Đang cầm' : 'Đã chọn'}: <strong>{selected.label}</strong></span>{heldCableId ? <><button className="button button-small button-quiet" type="button" onClick={() => onAction({ type: 'test_cable', cableId: heldCableId })}>Thử dây</button><button className="button button-small button-quiet" type="button" onClick={() => onAction({ type: 'replace_cable', cableId: heldCableId })}>Thay dây mới</button></> : null}</> : null}
       {!cableInHand && connectedFocus ? <><span>Đang xem: <strong>{connectedFocus.label}</strong></span><button className="button button-small button-danger" type="button" onClick={() => onRequestDisconnect(connectedFocus.cableId)}>Rút dây</button></> : null}
       {cableInHand ? <button className="button button-small button-quiet" type="button" onClick={() => { dragRef.current = null; cableDragRef.current = null; setCableInHand(null); setHoverEndpoint(null); hoverEndpointRef.current = null; onClearEndpointSelection(); }}>Hủy cắm</button> : null}
       {!cableInHand && selected ? <button className="button button-small button-quiet" type="button" onClick={onClearEndpointSelection}>Bỏ chọn</button> : null}

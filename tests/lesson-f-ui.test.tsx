@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, cleanup, act } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
 import LessonFWorkbench from '../src/lessons/f/Workbench';
-import { createState } from '../src/lessons/f/engine';
+import { apply, createState } from '../src/lessons/f/engine';
 
 vi.mock('@xterm/xterm', () => ({
   Terminal: class {
@@ -20,6 +21,9 @@ vi.mock('../src/lessons/c/scene/RackScene', () => ({
     <output data-testid="scene-variant">{variant}</output>
     <button type="button" onClick={() => onEndpointTap('fs01-nic1-port')}>Chọn đầu FS01</button>
     <button type="button" onClick={() => onRequestDisconnect('db01-nic1')}>Rút DB01</button>
+    <button type="button" onClick={() => onRequestDisconnect('fs01-nic1')}>Rút FS01</button>
+    <button type="button" onClick={() => onEndpointTap('sw-core-port-10')}>Cổng 10</button>
+    <output data-testid="scene-selected">{selected?.id ?? ''}</output>
     <button type="button" onClick={onOpenCrashCart}>Crash cart</button>
     {selected && !state.cables['fs01-nic1']?.connectedTo ? <><button type="button" onClick={() => onAction({ type: 'test_cable', cableId: 'fs01-nic1' })}>Thử dây</button><button type="button" onClick={() => onAction({ type: 'replace_cable', cableId: 'fs01-nic1' })}>Thay dây mới</button></> : null}
   </section>,
@@ -88,6 +92,24 @@ describe('Lesson F UI', () => {
     fireEvent.click(screen.getByRole('button', { name: /SRV-FS01.*NIC1/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Thử dây' }));
     expect(dispatch).toHaveBeenCalledWith({ type: 'test_cable', cableId: 'fs01-nic1' });
+  });
+
+  it('leaves an unplugged network cable in hand, so the next port tap plugs it in', async () => {
+    const actions: unknown[] = [];
+    function Harness() {
+      const [state, setState] = useState(createState());
+      return <LessonFWorkbench state={state} prompt="" feedback="" dispatch={(action: Parameters<typeof apply>[1]) => { actions.push(action); setState((current) => apply(current, action).state as typeof current); }} command={() => ({ state, output: '', events: [], ok: true })} notify={vi.fn()} onRequestReset={vi.fn()} fullscreen />;
+    }
+    render(<Harness />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Rút FS01' }));
+    // The link is down, so nothing is at risk and no confirmation is asked.
+    expect(screen.queryByRole('dialog', { name: 'Xác nhận rút dây' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('scene-selected')).toHaveTextContent('fs01-nic1');
+    fireEvent.click(screen.getByRole('button', { name: 'Cổng 10' }));
+    expect(actions).toEqual([{ type: 'disconnect_cable', cableId: 'fs01-nic1' }, { type: 'connect_cable', first: 'fs01-nic1-port', second: 'sw-core-port-10' }]);
+    expect(screen.getByTestId('scene-selected')).toBeEmptyDOMElement();
+    fireEvent.click(screen.getByRole('button', { name: 'Rút DB01' }));
+    expect(screen.getByRole('dialog', { name: 'Xác nhận rút dây' })).toHaveTextContent('đang có link');
   });
 
   it('uses the F ticket note placeholder', () => {

@@ -61,7 +61,7 @@ Mỗi bài có tiến độ riêng (lưu trong `localStorage`), gợi ý ba mứ
 
 - Mở đầu ở phía sau rack. Mỗi cổng mạng có đèn link: hai vạch hai bên cổng, xanh khi có link.
 - Tab **Hồ sơ** có bảng đấu nối đúng của 12 dây. Terminal: `nms` xem giám sát, `ssh sw-core` / `ssh sw-mgmt` vào switch, CLI kiểu IOS (`show interfaces status`, `show mac address-table`, `conf t`...), gõ tắt được như thật.
-- Bấm vào cổng để xem dây đi đâu hoặc rút dây. Với dây đang rút, chọn cổng phía server để **Thử dây** hoặc **Thay dây mới**.
+- Bấm vào cổng để xem dây đi đâu hoặc rút dây. Dây vừa rút nằm trên tay: bấm cổng khác để cắm, hoặc chọn **Thử dây** / **Thay dây mới**.
 - Đây là bản giản lược: không có trunk, STP, LACP; switch Nebula là hư cấu.
 
 ## Kiểm thử
