@@ -110,7 +110,7 @@ export interface DataVolume {
 export type Session =
   | { kind: 'laptop' }
   | { kind: 'hostkey'; host: string }
-  | { kind: 'server'; cwd: string };
+  | { kind: 'server'; cwd: string; hostKey: string };
 
 export type IncidentCode = 'data-destroyed' | 'wrong-server' | 'dirty-shutdown' | 'ip-conflict';
 
@@ -129,6 +129,9 @@ export interface State {
   screen: Screen;
   installer: InstallerState;
   installs: number;
+  /** All installations that still exist on each physical volume. */
+  systems: Partial<Record<VolumeId, InstalledSystem>>;
+  /** The most recently installed, still bootable system. */
   system: InstalledSystem | null;
   data: DataVolume;
   laptopFiles: Record<string, LaptopFile>;

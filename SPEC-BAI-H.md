@@ -44,11 +44,11 @@ Riêng SRV-BACKUP01:
 ## BMC (trang web quản trị từ xa)
 Mở bằng cách gõ IP vào thanh địa chỉ. IP không phải BMC thì báo không kết nối được. Đã đăng nhập sẵn, không có bước mật khẩu.
 
-Trang chỉ tự giới thiệu bằng model và serial, **không ghi tên SRV-…**: người chơi phải đối chiếu hồ sơ.
+Trang chỉ tự giới thiệu bằng model và serial, **không ghi tên SRV-…**: người chơi phải đối chiếu hồ sơ. (Riêng Console là màn hình của chính máy đó nên có thể hiện tên.)
 
 Các mục: **Tổng quan** (model, serial, nguồn, danh sách volume), **Nguồn**, **Ổ ảo**, **Khởi động**, **Console từ xa**.
 
-Bốn máy khác: xem được, bấm nguồn được (và là sự cố). Ổ ảo và Khởi động báo tài khoản không có quyền trên máy này. Console hiện màn hình đăng nhập.
+Bốn máy khác: xem được, bấm nguồn được (và là sự cố). Ổ ảo và Khởi động báo tài khoản không có quyền trên máy này. Console hiện màn hình đăng nhập có tên máy, như thật.
 
 - **Nguồn:** `on`; `soft` (tắt mềm); `force` (ngắt nguồn); `reset` (khởi động lại cứng).
   - `soft` chỉ có tác dụng khi hệ điều hành đang chạy. Lúc khác báo máy không phản hồi, không đổi gì, `ok: false`.
