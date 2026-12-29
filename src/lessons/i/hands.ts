@@ -9,21 +9,24 @@ import type { Dimm, State } from './types';
 const HANDS_FULL = 'Tay đang cầm một thanh RAM, đặt xuống trước đã.';
 const OUT_OF_REACH = 'Máy đang kéo ra, đầu dây PSU nằm sâu trong rack nên không với tới. Đẩy máy vào rồi làm.';
 
-/** Every move at the rack or the table takes a minute. */
-function moved(state: State, message: string): Outcome {
+/** Every move at the rack or the table takes a minute. Whoever stands there hears the fans of a running machine stop. */
+function moved(state: State, message: string, crashed = false): Outcome {
   advance(state, 1);
-  return done(message);
+  return done(crashed ? `${message} Quạt vừa ngừng quay, máy tắt phụt.` : message);
 }
 
 function touch(state: State): void {
   if (!state.strapOn) addIncident(state, 'no-esd', 'Đã chạm vào thanh RAM khi chưa đeo vòng chống tĩnh điện. Tĩnh điện có thể làm hỏng linh kiện mà không thấy ngay.');
 }
 
-function touchInside(state: State): void {
+/** Returns whether the touch brought the running machine down. */
+function touchInside(state: State): boolean {
   touch(state);
-  if (!hasPower(state, 'app05')) return;
+  if (!hasPower(state, 'app05')) return false;
   addIncident(state, 'dimm-live', 'Đã chạm vào thanh RAM khi máy còn cắm điện. Lẽ ra phải rút cả hai dây nguồn trước.');
-  if (state.servers.app05.power === 'running') stopServer(state, 'app05', 'crash');
+  if (state.servers.app05.power !== 'running') return false;
+  stopServer(state, 'app05', 'crash');
+  return true;
 }
 
 function slotsBlocked(state: State): string | null {
@@ -50,6 +53,7 @@ export const handHandlers: Handlers<
   },
   unplug_cord(state, { server: id, psu }) {
     const server = state.servers[id];
+    const wasRunning = server.power === 'running';
     if (id === 'app05' && state.railOut) return refuse(OUT_OF_REACH);
     if (!server.cords[psu]) return refuse(`Dây PSU${psu} đã rút rồi.`);
     server.cords[psu] = false;
@@ -60,7 +64,7 @@ export const handHandlers: Handlers<
       server.locator = false;
       if (state.bmc?.server === id) state.bmc = null;
     }
-    return moved(state, `Đã rút dây PSU${psu} của ${serverRecords[id].name}.`);
+    return moved(state, `Đã rút dây PSU${psu} của ${serverRecords[id].name}.`, wasRunning && server.power !== 'running');
   },
   plug_cord(state, { server: id, psu }) {
     const server = state.servers[id];
@@ -129,9 +133,9 @@ export const handHandlers: Handlers<
     if (!dimm) return refuse(`Khe ${slot} đang trống.`);
     if (!isLocked(dimm)) return refuse(`Lẫy khe ${slot} đang mở rồi.`);
     if (heldDimm(state)) return refuse(HANDS_FULL);
-    touchInside(state);
+    const crashed = touchInside(state);
     dimm.place = { type: 'slot', slot, locked: false };
-    return moved(state, `Đã mở hai lẫy khe ${slot}, thanh nằm hờ.`);
+    return moved(state, `Đã mở hai lẫy khe ${slot}, thanh nằm hờ.`, crashed);
   },
   pull_dimm(state, { slot }) {
     const dimm = dimmIn(state, slot);
@@ -140,9 +144,9 @@ export const handHandlers: Handlers<
     if (!dimm) return refuse(`Khe ${slot} đang trống.`);
     if (isLocked(dimm)) return refuse(`Lẫy khe ${slot} còn khóa, thanh không nhấc lên được.`);
     if (heldDimm(state)) return refuse(HANDS_FULL);
-    touchInside(state);
+    const crashed = touchInside(state);
     dimm.place = { type: 'hand' };
-    return moved(state, `Đã nhấc thanh khỏi khe ${slot}.`);
+    return moved(state, `Đã nhấc thanh khỏi khe ${slot}.`, crashed);
   },
   insert_dimm(state, { slot }) {
     const held = heldDimm(state);
@@ -151,9 +155,9 @@ export const handHandlers: Handlers<
     if (!held) return refuse('Tay đang trống.');
     if (dimmIn(state, slot)) return refuse(`Khe ${slot} đang có thanh.`);
     if (held.generation !== 'DDR4') return refuse('Khuyết trên thanh lệch với gờ trong khe. Thanh này khác thế hệ, đừng ấn mạnh.');
-    touchInside(state);
+    const crashed = touchInside(state);
     held.place = { type: 'slot', slot, locked: false };
-    return moved(state, `Đã đặt thanh vào khe ${slot}, thanh nằm hờ.`);
+    return moved(state, `Đã đặt thanh vào khe ${slot}, thanh nằm hờ.`, crashed);
   },
   press_dimm(state, { slot }) {
     const dimm = dimmIn(state, slot);
@@ -161,9 +165,9 @@ export const handHandlers: Handlers<
     if (blocked) return refuse(blocked);
     if (!dimm) return refuse(`Khe ${slot} đang trống.`);
     if (isLocked(dimm)) return refuse(`Thanh ở khe ${slot} đã khóa rồi.`);
-    touchInside(state);
+    const crashed = touchInside(state);
     dimm.place = { type: 'slot', slot, locked: true };
-    return moved(state, 'Hai lẫy bật vào khớp.');
+    return moved(state, 'Hai lẫy bật vào khớp.', crashed);
   },
   take_dimm(state, { dimm: id }) {
     const dimm: Dimm = state.dimms[id];

@@ -21,6 +21,8 @@ class Stage {
   private renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   private frame = 0;
   private centre = new THREE.Vector3();
+  /** Where the view button put the camera, seen from `centre`; the learner can only move around it. */
+  private home = new THREE.Spherical();
   private pointers = new Map<number, { x: number; y: number }>();
   private moved = false;
   private pinch = 0;
@@ -66,6 +68,7 @@ class Stage {
     const height = Math.max(this.host.clientHeight, 1);
     this.renderer.setSize(width, height, false);
     this.centre = aim(this.data.camera, this.view, width, height, this.state);
+    this.home.setFromVector3(this.data.camera.position.clone().sub(this.centre));
     showHands(this.data, this.state, width);
   }
 
@@ -87,12 +90,16 @@ class Stage {
     this.frame = requestAnimationFrame(this.draw);
   };
 
+  /** Turns and tilts in radians. Close to the machine the reach is short, so the rack never comes in between. */
   private orbit(turn: number, tilt: number, zoom: number): void {
     const { camera } = this.data;
+    const { home } = this;
+    const reach = this.view === 'all' ? 3 : this.view === 'front' || this.view === 'rear' ? 1.1 : 0.6;
     const place = new THREE.Spherical().setFromVector3(camera.position.clone().sub(this.centre));
-    place.theta -= turn;
-    place.phi = THREE.MathUtils.clamp(place.phi - tilt, 0.12, 1.75);
-    place.radius = THREE.MathUtils.clamp(place.radius * zoom, 7, 220);
+    const turned = Math.atan2(Math.sin(place.theta - turn - home.theta), Math.cos(place.theta - turn - home.theta));
+    place.theta = home.theta + THREE.MathUtils.clamp(turned, -reach, reach);
+    place.phi = THREE.MathUtils.clamp(place.phi - tilt, Math.max(0.12, home.phi - reach), Math.min(1.62, home.phi + reach));
+    place.radius = THREE.MathUtils.clamp(place.radius * zoom, home.radius * 0.35, home.radius * 1.8);
     camera.position.setFromSpherical(place).add(this.centre);
     camera.lookAt(this.centre);
   }
@@ -117,7 +124,7 @@ class Stage {
     if (!this.moved && Math.hypot(dx, dy) < 6) return;
     this.moved = true;
     this.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (this.pointers.size === 1) this.orbit(dx * 0.007, dy * 0.006, 1);
+    if (this.pointers.size === 1) this.orbit(dx * Math.PI / this.host.clientWidth, dy * Math.PI / 2 / this.host.clientHeight, 1);
     else { const spread = this.spread(); this.orbit(0, 0, this.pinch / spread); this.pinch = spread; }
   };
 

@@ -99,6 +99,7 @@ describe('Lesson I stopping', () => {
     expect(run.logged('app05', { type: 'slide_out', server: 'app05' }, { type: 'remove_lid' })).toEqual(['warning: Nắp máy mở khi còn điện.']);
     run.act({ type: 'remove_shroud' }, { type: 'set_strap', on: true });
     expect(run.logged('app05', { type: 'release_dimm', slot: 'A3' })).toEqual(['critical: Máy sập đột ngột khi đang chạy. (chờ)']);
+    expect(run.output).toContain('máy tắt phụt');
     expect(run.codes).toEqual(['lid-live', 'dimm-live', 'users-cut', 'dirty-off']);
     run.act({ type: 'pull_dimm', slot: 'A3' });
     expect(run.codes).toHaveLength(4);
