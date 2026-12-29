@@ -89,6 +89,10 @@ describe('Lesson F CLI answers the habits of a network admin', () => {
     expect(runCommand(onSwitch(), 'ping 10.20.30.61').output).toMatch(/về laptop rồi ping/);
     expect(runCommand(runCommand(onSwitch(), 'conf t').state, 'do ping 10.20.30.61').output).toMatch(/về laptop rồi ping/);
   });
+  it('accepts enable out of habit and still refuses end outside configuration', () => {
+    for (const line of ['en', 'enable']) expect(runCommand(onSwitch(), line)).toMatchObject({ ok: true, output: '', prompt: 'SW-CORE# ' });
+    expect(runCommand(onSwitch(), 'end').ok).toBe(false);
+  });
   it('answers a trailing question mark with help', () => {
     expect(runCommand(onSwitch(), 'show ?').output).toContain('show vlan brief');
   });

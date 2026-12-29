@@ -53,7 +53,7 @@ export function mergeInterfaceTokens(tokens: string[]): string[] {
 
 const MODE_KEYWORDS: Record<CliMode, readonly string[]> = {
   laptop: ['help', 'nms', 'ping', 'ssh', 'exit'],
-  exec: ['show', 'configure', 'write', 'copy', 'interface', 'exit', 'help', 'end'],
+  exec: ['show', 'configure', 'write', 'copy', 'interface', 'exit', 'help', 'enable'],
   config: ['interface', 'exit', 'end', 'do', 'help', 'show', 'write', 'copy'],
   interface: ['switchport', 'shutdown', 'show', 'description', 'no', 'exit', 'end', 'do', 'help', 'interface'],
 };

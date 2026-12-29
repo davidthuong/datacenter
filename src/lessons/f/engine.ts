@@ -854,6 +854,8 @@ function execCommand(state: State, tokens: string[], original: string): Transiti
     if (top.error) throw new Error(commandError(tokens, 0, top.error, original));
     const command = top.value!;
     if (command === 'help') return pass(state, helpFor(state.cliMode));
+    // The session already starts privileged, so enable has nothing left to do.
+    if (command === 'enable' && tokens.length === 1) return pass(state, '');
     if (command === 'exit') {
       if (tokens.length > 1) throw new Error(commandError(tokens, 1, 'invalid', original));
       if (state.cliMode === 'interface') { state.cliMode = 'config'; state.cliInterface = undefined; return pass(state, ''); }

@@ -28,7 +28,7 @@ export const lessonF: LessonDefinition<State, Action> = {
     meta: [
       { label: 'Rack', value: 'R01 · cụm server Nebula đang chạy' },
       { label: 'Giám sát', value: 'Gõ nms trên terminal' },
-      { label: 'Hồ sơ đấu nối', value: 'Xem tab Hồ sơ' },
+      { label: 'Hồ sơ đấu nối', value: 'Xem mục Hồ sơ' },
       { label: 'Bàn giao', value: 'Cấu hình switch phải được lưu; dây thay mới phải có nhãn' },
     ],
   }),
