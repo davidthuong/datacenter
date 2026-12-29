@@ -63,7 +63,7 @@ Laptop `admin@laptop-hd07`: `help`/`?`, `nms`, `ping <ip>`, `pdu <a|b>`, `ipmi <
 - `ipmi <máy> power on` bật, `power soft` tắt mềm. `power off`, `cycle`, `reset`: chưa được mô phỏng, dùng `power soft`.
 - `ssh <máy>`: cần ping được địa chỉ dữ liệu. Dấu nhắc `admin@srv-backup01:~$`. Trong đó: `hostname`, `sudo shutdown -h now`, `sudo poweroff`, `exit`, `help`. Không có `sudo` thì báo phải có quyền root. Tắt xong hoặc máy mất liên lạc thì phiên đóng, về laptop.
 - `sudo shutdown -h now` tắt đúng máy đang ssh, không hỏi lại. Nhầm máy là sự cố.
-- Lệnh đúng cú pháp là `ok: true` kể cả khi kết quả xấu; sai cú pháp là `ok: false`. Lệnh có thật nhưng không mô phỏng thì nói "chưa được mô phỏng".
+- Lệnh đúng cú pháp là `ok: true` kể cả khi kết quả xấu; sai cú pháp, tên máy không có, hoặc lệnh có thật nhưng không mô phỏng (trả lời "chưa được mô phỏng") là `ok: false`.
 - Phiên ssh nằm trong `State`.
 
 ## Sự cố
