@@ -8,15 +8,16 @@ import { lessonE } from '../lessons/e';
 import { lessonF } from '../lessons/f';
 import { lessonG } from '../lessons/g';
 import { lessonH } from '../lessons/h';
+import { lessonI } from '../lessons/i';
 import { LessonMenu } from './LessonMenu';
 import { hintSetKey, loadProgress, saveProgress, type HintLevels } from './progress';
 import { ResultScreen } from './ResultScreen';
 
-const lessons = [lessonA, lessonB, lessonC, lessonD, lessonE, lessonF, lessonG, lessonH] as Array<LessonDefinition<any, any>>;
-type Route = '' | 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h';
+const lessons = [lessonA, lessonB, lessonC, lessonD, lessonE, lessonF, lessonG, lessonH, lessonI] as Array<LessonDefinition<any, any>>;
+type Route = '' | 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h' | 'i';
 
 function routeFromHash(hash: string): Route {
-  const match = hash.match(/^#\/bai\/([abcdefgh])$/);
+  const match = hash.match(/^#\/bai\/([abcdefghi])$/);
   return match ? match[1] as Route : '';
 }
 
@@ -25,7 +26,7 @@ function goTo(route: Route): void {
 }
 
 function opensFullscreen(id: string): boolean {
-  return new Set(['c', 'd', 'e', 'f', 'g', 'h']).has(id);
+  return new Set(['c', 'd', 'e', 'f', 'g', 'h', 'i']).has(id);
 }
 
 export default function Shell() {

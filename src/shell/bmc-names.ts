@@ -18,4 +18,5 @@ export const bmcNames = {
 
 export type BmcName = keyof typeof bmcNames;
 
-export const bmcNamesNote = 'Tên nút có thể khác theo phiên bản firmware. Console và ổ ảo từ xa trên server rack thường cần bản quyền: iDRAC Enterprise hoặc Datacenter, iLO Advanced.';
+export const bmcFirmwareNote = 'Tên nút có thể khác theo phiên bản firmware.';
+export const bmcNamesNote = `${bmcFirmwareNote} Console và ổ ảo từ xa trên server rack thường cần bản quyền: iDRAC Enterprise hoặc Datacenter, iLO Advanced.`;
