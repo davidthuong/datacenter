@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode } from 'react';
 
-export type LessonId = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g';
+export type LessonId = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h';
 
 export interface LessonCriterion {
   id: string;

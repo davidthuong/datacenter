@@ -91,6 +91,12 @@ export function TerminalPanel({ prompt, onCommand, quickCommands = ['help', 'cle
     const fitAddon = new FitAddon();
     const loadAddon = (terminal as unknown as { loadAddon?: (addon: FitAddon) => void }).loadAddon;
     loadAddon?.call(terminal, fitAddon);
+    // xterm turns Ctrl+C and Ctrl+V into control characters. Leave them to the browser when they mean copy and paste.
+    terminal.attachCustomKeyEventHandler?.((event) => {
+      if (!event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return true;
+      const key = event.key.toLowerCase();
+      return !(key === 'v' || (key === 'c' && terminal.hasSelection()));
+    });
     terminal.open(hostRef.current);
     terminalRef.current = terminal;
     terminal.write(promptRef.current);
