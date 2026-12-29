@@ -9,7 +9,7 @@ const CLEAR_SCREEN = '\x1b[2J\x1b[3J\x1b[H';
 
 type AnyCommand = LessonCommandResult<unknown, unknown>;
 
-export function TerminalPanel({ prompt, onCommand, quickCommands = ['help', 'clear'], helpText }: { prompt: string; onCommand: (line: string) => AnyCommand; quickCommands?: string[]; helpText?: ReactNode }) {
+export function TerminalPanel({ prompt, onCommand, quickCommands = ['help', 'clear'], helpText, phoneFontSize = 13 }: { prompt: string; onCommand: (line: string) => AnyCommand; quickCommands?: string[]; helpText?: ReactNode; /** Lessons that print wide tables ask for smaller text on a phone. */ phoneFontSize?: number }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const editorRef = useRef<LineEditorState>(createLineEditor());
@@ -87,7 +87,7 @@ export function TerminalPanel({ prompt, onCommand, quickCommands = ['help', 'cle
   }, [redraw]);
   useEffect(() => {
     if (!hostRef.current) return undefined;
-    const terminal = new Terminal({ convertEol: true, cursorBlink: true, scrollback: 1200, fontFamily: '"IBM Plex Mono", monospace', fontSize: 13, theme: { background: '#071118', foreground: '#d8efe8', cursor: '#7af0bd', selectionBackground: '#23494b' } });
+    const terminal = new Terminal({ convertEol: true, cursorBlink: true, scrollback: 1200, fontFamily: '"IBM Plex Mono", monospace', fontSize: window.innerWidth <= 480 ? phoneFontSize : 13, theme: { background: '#071118', foreground: '#d8efe8', cursor: '#7af0bd', selectionBackground: '#23494b' } });
     const fitAddon = new FitAddon();
     const loadAddon = (terminal as unknown as { loadAddon?: (addon: FitAddon) => void }).loadAddon;
     loadAddon?.call(terminal, fitAddon);
