@@ -222,9 +222,12 @@ function runService(state: State): Step | null {
   const { status, loaded, enabled, failure } = state.system!.service;
   const look = 'Hỏi dịch vụ đang chạy, đừng chỉ nhìn file: nebula-backup status.';
   if (status === 'failed') return typed('Dịch vụ không chạy. Đọc lý do bằng journalctl -u nebula-backup.', `Lần chạy trước hỏng vì: ${failure}. Chỗ đó đã sửa, giờ khởi động lại dịch vụ.`, 'sudo systemctl restart nebula-backup');
-  if (status === 'inactive') return enabled
-    ? typed(look, 'Dịch vụ đã được bật cùng máy nhưng lúc này đang dừng.', 'sudo systemctl start nebula-backup')
-    : typed(look, 'Dịch vụ chưa chạy và cũng chưa được bật cùng máy.', 'sudo systemctl enable --now nebula-backup');
+  if (status === 'inactive') {
+    const stopped = 'Cấu hình đã có. Dịch vụ đã chạy chưa? Xem bằng systemctl status nebula-backup.';
+    return enabled
+      ? typed(stopped, 'Dịch vụ đã được bật cùng máy nhưng lúc này đang dừng.', 'sudo systemctl start nebula-backup')
+      : typed(stopped, 'Dịch vụ chưa chạy và cũng chưa được bật cùng máy.', 'sudo systemctl enable --now nebula-backup');
+  }
   if (loaded!.volume === 'os' || loaded!.repositoryPath !== '/repo') return typed(look, `Kho đang dùng ${loaded!.volume === 'os' ? 'nằm trên ổ hệ điều hành, không phải trên DATA' : 'không phải kho cũ trong hồ sơ'}. Dịch vụ chốt kho lúc nó khởi động.`, 'sudo systemctl restart nebula-backup');
   if (loaded!.schedule !== BACKUP_CONFIG.schedule || !sameClients(loaded!.clients)) return typed(look, 'File cấu hình đã đúng nhưng dịch vụ chỉ đọc file lúc khởi động, nên vẫn đang dùng bản cũ.', 'sudo systemctl restart nebula-backup');
   return enabled ? null : typed('Dịch vụ đang chạy. Sau khi khởi động lại máy thì sao?', 'systemctl is-enabled nebula-backup cho biết dịch vụ có tự chạy cùng máy không.', 'sudo systemctl enable nebula-backup');

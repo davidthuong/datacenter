@@ -63,11 +63,11 @@ Bốn máy khác: xem được, bấm nguồn được (và là sự cố). Ổ 
 - Gắn ISO mà không chọn CD ảo thì máy vẫn khởi động từ ổ đĩa.
 
 ### Trình cài (trong Console từ xa)
-Một màn hình tổng gồm **Mạng và tên máy**, **Ổ đích**, **Bắt đầu cài**. Làm mục nào trước cũng được. Tài khoản `admin` và khoá SSH của laptop đã điền sẵn.
+Tiêu đề ghi số phiên bản của ISO, như trình cài thật. Một màn hình tổng gồm **Mạng và tên máy**, **Ổ đích**, **Bắt đầu cài**. Làm mục nào trước cũng được. Tài khoản `admin` và khoá SSH của laptop đã điền sẵn.
 - Mạng: cổng (`eno1` có link, `eno2` không có link), IP, prefix, gateway, DNS, tên máy. Chỉ kiểm tra đúng cú pháp; sai so với hồ sơ vẫn nhận.
 - Ổ đích, đúng thứ tự này: `sda` 39,9 TB Nebula RAID VD 0, còn trống 8,7 TB; `sdb` 480 GB Nebula RAID VD 1, còn trống 480 GB. Không ghi chú thêm, không chọn sẵn.
 - Bắt đầu cài: cần xong hai mục kia. Giao diện hỏi xác nhận "Mọi dữ liệu trên sda (39,9 TB) sẽ bị xoá".
-- ISO lành: cài xong, chờ bấm Khởi động lại. ISO tải dở: dừng ở 63% vì lỗi đọc đĩa cài, ổ đích đã bị xoá và không khởi động được. Gỡ ISO khi đang ở trình cài: báo mất đĩa cài, phải khởi động lại.
+- ISO lành: cài xong, chờ bấm Khởi động lại. ISO tải dở: dừng ở 63% vì lỗi đọc đĩa cài, ổ đích đã bị xoá và không khởi động được. Gỡ ISO hoặc gắn file khác khi đang ở trình cài: báo mất đĩa cài, phải khởi động lại.
 - Mỗi lần cài tạo khoá SSH mới và hệ thống file mới tinh trên ổ đích. Hệ điều hành khởi động là bản cài gần nhất.
 
 ### Màn hình khi hệ điều hành chạy
@@ -157,6 +157,7 @@ Chấm theo kết quả, không theo lệnh đã dùng.
 ## Gợi ý
 Ba mức theo chỗ đang dở gần nhất. Mức 1 chỉ hướng nhìn, mức 3 nói đúng nút hoặc lệnh, theo trạng thái thật và làm theo được tới cùng:
 chưa mở đúng BMC → ISO tải dở → gắn ISO → chọn CD ảo → khởi động lại → mạng → ổ đích → bắt đầu cài → khởi động lại sau cài → gỡ ISO → khoá SSH cũ → vào máy → gắn DATA → cài gói → lấy cấu hình → bật dịch vụ → khởi động lại để thử → xem lại → chạy backup mới → `check` → đóng phiếu.
+- Mỗi gợi ý là một việc. Một máy khác bị tắt nhầm thì nhắc bật lại trước.
 - Trạng thái hỏng được ưu tiên: emergency mode, cài hỏng giữa chừng, quay lại trình cài do "luôn luôn", mạng nhập sai, dịch vụ `failed` hoặc chạy với kho rỗng, kho nằm trên ổ hệ điều hành, gắn nhầm phân vùng, mất ba dòng gốc trong fstab, mất bản lưu cấu hình (mức 3 ghi đủ nội dung để gõ lại), máy đang tắt.
 - Nếu mất dữ liệu DATA: nói thẳng là phải làm lại bài.
 - Gợi ý không bao giờ bảo dùng `force`/`reset` khi hệ điều hành đang chạy, không bảo tắt kiểm tra khoá SSH.
