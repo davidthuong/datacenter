@@ -28,6 +28,8 @@ export interface FState extends DState {
   cliMode: CliMode;
   cliInterface?: string;
   logs: Record<SwitchId, string[]>;
+  /** Simulated minute for newly generated log entries; starts at 08:00. */
+  logMinutes: Record<SwitchId, number>;
 }
 
 export type State = FState;
@@ -37,7 +39,7 @@ export type Action = BaseAction
   | { type: 'replace_cable'; cableId: string };
 
 export type FTransition = Transition & { state: State };
-export type FCommandResult = CommandResult & { state: State; action?: Action };
+export type FCommandResult = Omit<CommandResult, 'action'> & { state: State; action?: Action };
 export type FEvaluation = Evaluation & { criteria: Criterion[] };
 
 export interface ConnectionRecord {

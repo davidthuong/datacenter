@@ -14,7 +14,7 @@ import {
   replayProgress,
   runCommand,
 } from '../src/lessons/f/engine';
-import { connectionRecords, networkCableLabelOptions } from '../src/lessons/f/scenario';
+import { connectionRecords, modeledPorts, networkCableLabelOptions } from '../src/lessons/f/scenario';
 import type { Action, State } from '../src/lessons/f/engine';
 import type { Action as DAction } from '../src/lessons/d/engine';
 
@@ -39,8 +39,28 @@ describe('Lesson F initial state and public scenario', () => {
     expect(connectionRecords).toHaveLength(12);
     expect(Object.keys(networkCableLabelOptions)).toHaveLength(12);
     for (const record of connectionRecords) {
+      expect(networkCableLabelOptions[record.cableId]).toHaveLength(4);
       expect(networkCableLabelOptions[record.cableId]).toContain(record.expectedLabel);
     }
+    expect(networkCableLabelOptions['srv-web01-nic1']).toContain('SRV-WEB01:NIC1 > SW-CORE:16');
+  });
+
+  it('keeps label choices as four near-miss alternatives for each cable', () => {
+    for (const options of Object.values(networkCableLabelOptions)) {
+      expect(new Set(options).size).toBe(4);
+    }
+  });
+
+  it('creates only the modeled switch ports and requires every fixture screw', () => {
+    const state = createState();
+    expect(Object.keys(state.switchRunning['sw-core']).map((id) => Number(id.split('-').pop()))).toEqual(modeledPorts['sw-core']);
+    expect(Object.keys(state.switchRunning['sw-mgmt']).map((id) => Number(id.split('-').pop()))).toEqual(modeledPorts['sw-mgmt']);
+    const broken = structuredClone(state);
+    broken.fixtures['sw-core'].screws.left = false;
+    expect(runCommand(broken, 'ssh sw-core').ok).toBe(false);
+    const pduBroken = structuredClone(state);
+    pduBroken.fixtures['pdu-a'].screws.top = false;
+    expect(ping(pduBroken, '10.20.30.11').success).toBe(false);
   });
 });
 
@@ -74,6 +94,32 @@ describe('Lesson F actions, connectivity, and replay', () => {
     expect(ping(state, '10.20.99.51').success).toBe(false);
     expect(devicePowerState(state, 'srv-web01')).toBe(true);
     expect(connectedTo(state, 'sw-core-port-16')).toBe('srv-web01-nic1');
+  });
+
+  it('lists a moved cable on whichever switch currently owns its link', () => {
+    let state = createState();
+    state = runCommand(state, 'ssh sw-core').state;
+    state = runCommand(state, 'exit').state;
+    state = runCommand(state, 'ssh sw-mgmt').state;
+    state = apply(state, { type: 'disconnect_cable', cableId: 'srv-web01-nic1' }).state as State;
+    state = apply(state, { type: 'connect_cable', first: 'srv-web01-nic1', second: 'sw-mgmt-port-13' }).state as State;
+    const mac = runCommand(state, 'show mac address-table').output;
+    expect(mac).toContain('024e.4230.0061');
+    expect(mac).toContain('Gi1/0/13');
+  });
+
+  it('allows SSH to SW-MGMT while SW-CORE is unavailable and closes an existing session if management fails', () => {
+    const coreUnavailable = createState();
+    coreUnavailable.fixtures['sw-core'].position = 'held';
+    const mgmt = runCommand(coreUnavailable, 'ssh sw-mgmt');
+    expect(mgmt.ok).toBe(true);
+    const mgmtRemoved = structuredClone(mgmt.state);
+    mgmtRemoved.fixtures['sw-mgmt'].position = 'held';
+    expect(runCommand(mgmtRemoved, 'help').state.cliTarget).toBe('laptop');
+    const core = runCommand(createState(), 'ssh sw-core');
+    const targetRemoved = structuredClone(core.state);
+    targetRemoved.fixtures['sw-mgmt'].position = 'held';
+    expect(runCommand(targetRemoved, 'help').state.cliTarget).toBe('laptop');
   });
 
   it('can test and replace a broken unplugged cable, then requires a new label', () => {
@@ -113,7 +159,7 @@ describe('Lesson F actions, connectivity, and replay', () => {
       { type: 'command', line: 'conf t' },
       { type: 'command', line: 'int gi1/0/13' },
       { type: 'command', line: 'sw acc vlan 30' },
-      { type: 'command', line: 'wr' },
+      { type: 'command', line: 'do wr' },
       { type: 'command', line: 'exit' },
       { type: 'command', line: 'exit' },
       { type: 'disconnect_cable', cableId: 'srv-bak01-bmc' },
@@ -165,7 +211,7 @@ describe('Lesson F evaluation and safety', () => {
     command('conf t');
     command('int gi1/0/13');
     command('sw acc vlan 30');
-    command('wr');
+    command('do wr');
     command('end');
     command('exit');
     dispatch({ type: 'disconnect_cable', cableId: 'srv-bak01-bmc' });
@@ -207,6 +253,51 @@ describe('Lesson F evaluation and safety', () => {
     const first = hints(createState());
     expect(first).toHaveLength(3);
     expect(first[0]).not.toMatch(/lỏng|hỏng|VLAN|shutdown|cắm nhầm/i);
+  });
+});
+
+describe('Lesson F hints follow the state of the rack', () => {
+  const run = (state: ReturnType<typeof createState>, ...steps: Array<Parameters<typeof apply>[1] | string>) => steps.reduce((current, step) => {
+    const result = apply(current, typeof step === 'string' ? { type: 'command', line: step } : step);
+    if (!result.ok) throw new Error(`${JSON.stringify(step)}: ${result.output}`);
+    return result.state as ReturnType<typeof createState>;
+  }, state);
+  const pull = (cableId: string) => ({ type: 'disconnect_cable', cableId }) as const;
+  const plug = (first: string, second: string) => ({ type: 'connect_cable', first, second }) as const;
+
+  it('walks through the four machines and names the next concrete step', () => {
+    let state = run(createState(), 'nms');
+    expect(hints(state)[2]).toMatch(/SW-CORE cổng 10 bị lỏng/);
+    state = run(state, pull('fs01-nic1'), plug('fs01-nic1', 'sw-core-port-10'));
+    expect(hints(state)[2]).toMatch(/SRV-WEB01 NIC1 đang ở SW-CORE cổng 16.*cổng 14/);
+    state = run(state, pull('srv-web01-nic1'), plug('srv-web01-nic1', 'sw-core-port-14'));
+    expect(hints(state)[2]).toMatch(/gi1\/0\/14, no shutdown/);
+    state = run(state, 'ssh sw-core', 'conf t', 'int gi1/0/14', 'no shut', 'end');
+    expect(hints(state)[2]).toMatch(/gi1\/0\/13, switchport access vlan 30/);
+    state = run(state, 'conf t', 'int gi1/0/13', 'sw acc vl 30', 'end');
+    expect(hints(state)[2]).toMatch(/Thay dây mới/);
+    state = run(state, pull('srv-bak01-bmc'), { type: 'replace_cable', cableId: 'srv-bak01-bmc' });
+    expect(hints(state)[2]).toMatch(/SW-MGMT cổng 15 để cắm lại/);
+    state = run(state, plug('srv-bak01-bmc', 'sw-mgmt-port-15'));
+    expect(hints(state)[2]).toMatch(/write memory/);
+    state = run(state, 'wr');
+    expect(hints(state)[2]).toMatch(/SRV-BACKUP01 BMC: nhãn/);
+  });
+
+  it('points at a healthy machine only while it is down', () => {
+    let state = run(createState(), 'nms', pull('fs01-nic1'), plug('fs01-nic1', 'sw-core-port-10'), pull('srv-web01-nic1'), plug('srv-web01-nic1', 'sw-core-port-14'),
+      'ssh sw-core', 'conf t', 'int gi1/0/14', 'no shut', 'int gi1/0/13', 'sw acc vl 30', 'end', 'wr', 'exit',
+      pull('srv-bak01-bmc'), { type: 'replace_cable', cableId: 'srv-bak01-bmc' }, plug('srv-bak01-bmc', 'sw-mgmt-port-15'),
+      { type: 'select_cable_label', cableId: 'srv-bak01-bmc', label: 'SRV-BACKUP01:BMC > SW-MGMT:15' }, pull('db01-nic1'));
+    expect(hints(state)[0]).toMatch(/SRV-DB01 NIC1 không nằm trong phiếu/);
+    state = run(state, plug('db01-nic1', 'sw-core-port-11'), 'nms');
+    expect(hints(state).join(' ')).toMatch(/An toàn không đạt/);
+  });
+
+  it('counts a BMC cable as a connectivity change', () => {
+    const state = run(createState(), pull('srv-bak01-bmc'));
+    expect(state.firstConnectivityChange).toBe(true);
+    expect(state.checkedBeforeChange).toBe(false);
   });
 });
 

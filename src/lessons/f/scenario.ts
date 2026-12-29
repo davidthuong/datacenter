@@ -22,19 +22,27 @@ const networkRows: ConnectionRecord[] = [
 export const connectionRecords = networkRows;
 export const networkCableIds = networkRows.map((row) => row.cableId);
 
+/** Only these switch ports are part of the lesson's model. */
+export const modeledPorts: Record<SwitchId, number[]> = {
+  'sw-core': [10, 11, 12, 13, 14, 15, 16, 23, 24, 25],
+  'sw-mgmt': [12, 13, 14, 15, 16, 17, 18, 19],
+};
+
 export const networkCableLabelOptions: Record<string, string[]> = Object.fromEntries(networkRows.map((row, index) => {
-  const nearPort = row.portNumber === 24 ? 23 : row.portNumber + 1;
-  const wrongSwitch = row.switchId === 'sw-core' ? 'SW-MGMT' : 'SW-CORE';
-  const wrongPort = row.port === 'BMC' ? 'NIC1' : 'BMC';
-  const nearMisses = [
-    `${row.server}:${wrongPort} > ${row.switchId === 'sw-core' ? 'SW-CORE' : 'SW-MGMT'}:${row.portNumber}`,
-    `${row.server}:${row.port} > ${wrongSwitch}:${row.portNumber}`,
-    `${row.server}:${row.port} > ${row.switchId === 'sw-core' ? 'SW-CORE' : 'SW-MGMT'}:${nearPort}`,
+  const switchName = row.switchId === 'sw-core' ? 'SW-CORE' : 'SW-MGMT';
+  const otherSwitch = row.switchId === 'sw-core' ? 'SW-MGMT' : 'SW-CORE';
+  const alternatePort = row.server === 'SRV-WEB01' && row.port === 'NIC1'
+    ? 16
+    : row.portNumber === 24 ? 23 : row.portNumber + 1;
+  const options = [
+    row.expectedLabel,
+    `${row.server}:${row.port} > ${switchName}:${alternatePort}`,
+    `${row.server}:${row.port === 'BMC' ? 'NIC1' : 'BMC'} > ${switchName}:${row.portNumber}`,
+    `${row.server}:${row.port} > ${otherSwitch}:${row.portNumber}`,
   ];
-  const options = index % 3 === 0 ? [nearMisses[0], row.expectedLabel, nearMisses[1], nearMisses[2]]
-    : index % 3 === 1 ? [nearMisses[0], nearMisses[1], row.expectedLabel]
-      : [row.expectedLabel, nearMisses[0], nearMisses[2]];
-  return [row.cableId, options];
+  // Keep the correct answer at a variable position so it cannot be selected by index.
+  const rotation = index % options.length;
+  return [row.cableId, [...options.slice(rotation), ...options.slice(0, rotation)]];
 }));
 
 function mechanicalActions(id: string, start: number, height: number): DAction[] {
@@ -100,11 +108,12 @@ export function expectedConfig(): Record<SwitchId, Record<string, { vlan: number
   const result: Record<SwitchId, Record<string, { vlan: number; shutdown: boolean; description?: string }>> = {
     'sw-core': {}, 'sw-mgmt': {},
   };
-  for (let port = 1; port <= 24; port += 1) {
+  for (const port of modeledPorts['sw-core']) {
     result['sw-core'][`sw-core-port-${port}`] = { vlan: port === 16 || port === 23 ? 20 : 30, shutdown: port === 25 };
   }
-  result['sw-core']['sw-core-port-25'] = { vlan: 30, shutdown: true };
-  for (let port = 1; port <= 19; port += 1) result['sw-mgmt'][`sw-mgmt-port-${port}`] = { vlan: 99, shutdown: port === 14 || port === 19 };
+  for (const port of modeledPorts['sw-mgmt']) {
+    result['sw-mgmt'][`sw-mgmt-port-${port}`] = { vlan: 99, shutdown: port === 14 || port === 19 };
+  }
   return result;
 }
 
