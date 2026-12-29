@@ -207,7 +207,7 @@ function logIn(state: State): string {
 }
 
 function ssh(state: State, args: string[]): CommandOutcome {
-  if (args.length !== 1 || args[0].startsWith('-')) return no('Trong bài này ssh chỉ nhận dạng: ssh [admin@]<ip|tên>. Không có tuỳ chọn nào khác.');
+  if (args.length !== 1 || args[0].startsWith('-') || args[0].split('@').length > 2) return no('Trong bài này ssh chỉ nhận dạng: ssh [admin@]<ip|tên>. Không có tuỳ chọn nào khác.');
   const [user, address] = args[0].includes('@') ? args[0].split('@') : ['admin', args[0]];
   if (user !== 'admin') return no('Trong bài này chỉ có tài khoản admin.');
   const name = address.toLowerCase();

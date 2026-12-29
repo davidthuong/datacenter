@@ -3,7 +3,7 @@ import { addIncident } from './incidents';
 import { answerHostKey, isoFiles, laptopCommand, LAPTOP_PROMPT } from './laptop';
 import { applyNetwork, boot, loseMedia, power, startInstallation, type MachineResult } from './machine';
 import { conflictingAddress, isNetworkConfig, isReachable } from './network';
-import { createInitialState, serverRecords } from './scenario';
+import { attachedImage, createInitialState, serverRecords } from './scenario';
 import { saveFile, serverCommand } from './server';
 
 export * from './types';
@@ -47,11 +47,11 @@ export function consoleText(state: State, serverId: BmcServerId): string {
   switch (state.screen) {
     case 'off': return NO_SIGNAL;
     case 'no-boot': return 'Nebula UEFI\n\nVD 0 (DATA) ............ không khởi động được\nVD 1 (OS) .............. không khởi động được\n\nNo bootable device found.';
-    case 'installer': return 'Trình cài Nebula Linux';
+    case 'installer': return `Trình cài Nebula Linux ${attachedImage(state) === 'linux-10.9' ? '10.9' : '12.4'}`;
     case 'install-failed': return state.installer.failure === 'media-lost'
       ? 'Trình cài Nebula Linux\n\nLỖI: không còn đọc được đĩa cài (sr0).\nĐĩa cài đã bị gỡ khi trình cài đang chạy.\n\nKhởi động lại để làm lại từ đầu.'
-      : 'Trình cài Nebula Linux\n\nXoá ổ đích .............. xong\nTạo phân vùng ........... xong\nChép hệ điều hành ....... 63%\n\nLỖI: sr0: I/O error, không đọc tiếp được đĩa cài.\nỔ đích chưa có hệ điều hành dùng được.';
-    case 'install-done': return 'Trình cài Nebula Linux\n\nXoá ổ đích .............. xong\nTạo phân vùng ........... xong\nChép hệ điều hành ....... xong\nCài trình khởi động ..... xong\n\nĐã cài xong. Khởi động lại để vào hệ điều hành mới.';
+      : 'Trình cài Nebula Linux 12.4\n\nXoá ổ đích .............. xong\nTạo phân vùng ........... xong\nChép hệ điều hành ....... 63%\n\nLỖI: sr0: I/O error, không đọc tiếp được đĩa cài.\nỔ đích chưa có hệ điều hành dùng được.';
+    case 'install-done': return `Trình cài Nebula Linux ${state.system!.version}\n\nXoá ổ đích .............. xong\nTạo phân vùng ........... xong\nChép hệ điều hành ....... xong\nCài trình khởi động ..... xong\n\nĐã cài xong. Khởi động lại để vào hệ điều hành mới.`;
     case 'emergency': return 'You are in emergency mode.\n\nFailed to mount a file system listed in /etc/fstab.\nDependency failed for Local File Systems.\n\nSửa /etc/fstab rồi khởi động lại.';
     case 'os': {
       const { version, network, hostKey } = state.system!;

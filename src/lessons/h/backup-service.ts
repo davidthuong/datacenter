@@ -1,7 +1,7 @@
 import type { BackupConfig, Repository, State } from './types';
 import { clock } from './clock';
 import { partition } from './disks';
-import { configurationChanged, entryAt, locate, makeDirectory, namesIn, repositoriesOn, SERVICE_CONFIG } from './filesystem';
+import { configurationChanged, entryAt, locate, makeDirectory, namesIn, normalizePath, repositoriesOn, SERVICE_CONFIG } from './filesystem';
 import { otherHosts, serverRecords, snapshotsOf } from './scenario';
 
 interface Reply { ok: boolean; output: string }
@@ -46,7 +46,7 @@ export function parseConfig(text: string): BackupConfig | { error: string } {
   if (!values.repo?.startsWith('/')) return { error: 'thiếu mục repo, hoặc repo không phải đường dẫn đầy đủ' };
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(values.schedule ?? '')) return { error: 'thiếu mục schedule, hoặc giờ không ở dạng HH:MM' };
   if (!clients) return { error: 'thiếu mục clients' };
-  return { repo: values.repo.replace(/(.)\/+$/, '$1'), schedule: values.schedule, clients };
+  return { repo: normalizePath(values.repo), schedule: values.schedule, clients };
 }
 
 function log(state: State, message: string): void {

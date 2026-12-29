@@ -89,16 +89,24 @@ export function namesIn(state: State, directory: string): string[] {
   return [...names].sort();
 }
 
-/** `dir/*` and `dir/*.yml` become the matching paths, like a shell does; no match leaves the text alone. */
+/** Expands `*` in every part of a path, like a shell does; no match leaves the text alone. */
 export function expandGlob(state: State, value: string): string[] {
-  const name = nameOf(value);
-  if (!name.includes('*')) return [value];
-  const prefix = value.slice(0, value.length - name.length);
-  const directory = resolvePath(state, prefix || '.');
-  if (entryAt(state, directory)?.kind !== 'directory') return [value];
-  const pattern = new RegExp(`^${name.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
-  const found = namesIn(state, directory).filter((item) => pattern.test(item));
-  return found.length ? found.map((item) => prefix + item) : [value];
+  if (!value.includes('*')) return [value];
+  let found = [''];
+  value.split('/').forEach((part, index) => {
+    const pattern = new RegExp(`^${part.split('*').map((text) => text.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
+    found = found.flatMap((parent) => {
+      const prefix = index === 0 ? '' : `${parent}/`;
+      if (!part.includes('*')) return [prefix + part];
+      const directory = resolvePath(state, prefix || '.');
+      return entryAt(state, directory)?.kind === 'directory' ? namesIn(state, directory).filter((name) => pattern.test(name)).map((name) => prefix + name) : [];
+    });
+  });
+  found = found.filter((path) => {
+    const entry = entryAt(state, resolvePath(state, path));
+    return entry && (!path.endsWith('/') || entry.kind === 'directory');
+  });
+  return found.length ? found : [value];
 }
 
 export function configurationChanged(system: InstalledSystem): void {

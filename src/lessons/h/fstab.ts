@@ -1,6 +1,6 @@
 import type { State } from './types';
 import { findPartition } from './disks';
-import { entryAt, FSTAB, makeDirectory } from './filesystem';
+import { entryAt, FSTAB, makeDirectory, normalizePath } from './filesystem';
 
 export interface FstabEntry { line: number; source: string; target: string; type: string; options: string[] }
 
@@ -14,7 +14,7 @@ export function parseFstab(text: string): { entries: FstabEntry[]; badLines: num
     if (!raw.trim() || raw.trim().startsWith('#')) return;
     const fields = raw.trim().split(/\s+/);
     if (fields.length < 4 || fields.length > 6) badLines.push(index + 1);
-    else entries.push({ line: index + 1, source: fields[0], target: fields[1].replace(/(.)\/+$/, '$1'), type: fields[2], options: fields[3].split(',') });
+    else entries.push({ line: index + 1, source: fields[0], target: fields[1].startsWith('/') ? normalizePath(fields[1]) : fields[1], type: fields[2], options: fields[3].split(',') });
   });
   return { entries, badLines };
 }

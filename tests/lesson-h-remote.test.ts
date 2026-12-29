@@ -134,4 +134,11 @@ describe('Lesson H remote machine', () => {
     state = step(state, { type: 'eject_media' });
     expect(state.screen).toBe('install-failed');
   });
+
+  it.each([['nebula-linux-12.4-x86_64.iso', '12.4'], ['nebula-linux-10.9-x86_64.iso', '10.9']])('names the version of %s in the installer', (file, version) => {
+    let state = step(createState(), { type: 'open_bmc', ip: '10.20.99.51' });
+    state = step(state, { type: 'mount_media', file });
+    state = step(state, { type: 'set_boot', choice: 'cdrom-once' });
+    expect(consoleText(step(state, { type: 'console_reboot' }), 'srv-bak01')).toBe(`Trình cài Nebula Linux ${version}`);
+  });
 });

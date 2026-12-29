@@ -65,6 +65,7 @@ describe('Lesson H laptop terminal', () => {
     expect(runCommand(state, 'ssh srv-web01').ok).toBe(false);
     expect(command(state, 'ssh 10.20.30.51').output).toContain('Connection timed out');
     expect(runCommand(state, 'ssh -o StrictHostKeyChecking=no srv-backup01').ok).toBe(false);
+    expect(runCommand(state, 'ssh admin@srv-backup01@srv-web01').ok).toBe(false);
   });
 
   it('ejects the image when its file is removed or renamed', () => {

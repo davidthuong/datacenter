@@ -155,4 +155,23 @@ describe('Lesson H losing DATA', () => {
     expect(run.run('lsblk').output).toMatch(/sda\s+36\.3T\s+disk[\s\S]*sdb\s+447\.1G\s+disk$/);
     expect(run.state.incidents.map((incident) => incident.code)).toEqual(['data-destroyed']);
   });
+
+  it.each([
+    ['sudo rm -rf /srv/backup/repo/*/', true],
+    ['sudo rm -rf /srv/backup/*/config', true],
+    ['sudo rm -rf /srv/*/repo/snap*', true],
+    ['sudo rm -rf /srv/backup/config/*/', false],
+    ['sudo rm -f /srv/backup/config/*.yml', false],
+  ])('expands * in every part of a path: %s', (line, destroys) => {
+    const run = loggedIn().run('sudo mkdir -p /srv/backup', 'sudo mount /dev/sdb1 /srv/backup', line);
+    expect(run.state.incidents.map((incident) => incident.code)).toEqual(destroys ? ['data-destroyed'] : []);
+  });
+
+  it('treats a path with .. as the place it leads to, in fstab and in the service configuration', () => {
+    const run = loggedIn().run('sudo mkdir -p /srv/backup', "echo 'LABEL=backup /srv/x/../backup/ xfs defaults 0 0' | sudo tee -a /etc/fstab", 'sudo dnf install -y nebula-backup', 'sudo mount -a');
+    const config = run.read('/srv/backup/config/nebula-backup.yml').replace('/srv/backup/repo', '/srv/backup/../backup/repo/');
+    run.save('/etc/nebula-backup/nebula-backup.yml', config).run('sudo systemctl enable --now nebula-backup', 'sudo reboot').logIn();
+    expect(run.state.system!.lastBoot).toEqual({ dataAtBackupPath: true, serviceActive: true });
+    expect(run.run('nebula-backup status').output).toMatch(/42/);
+  });
 });

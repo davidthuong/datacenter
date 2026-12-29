@@ -426,6 +426,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .lesson-h-side .lesson-h-panel.is-side { display: block; }
 .lesson-h-hints { padding: 18px 20px; font-size: 13px; line-height: 1.6; }
 .lesson-h-hints ol { padding-left: 20px; overflow-wrap: anywhere; }
+.lesson-h-hints li { white-space: pre-line; }
+.lesson-h-hints .drawer-hint-summary strong { display: block; margin-top: 5px; color: var(--cyan); font-size: 16px; }
+.lesson-h-hints .drawer-hint-summary p { margin: 5px 0 12px; color: var(--muted); }
 .lesson-h-area-tabs { display: none; }
 .lesson-h-side-tabs, .lesson-h-area-tabs { flex: 0 0 auto; border-bottom: 1px solid var(--line); }
 .lesson-h-side-tabs { display: flex; padding: 0 8px; }
