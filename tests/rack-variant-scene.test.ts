@@ -1,9 +1,10 @@
 import type * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createState as createCState } from '../src/lessons/c/engine';
-import { applyFocusVisibility, makeScene, reconcileScene, updateCablingScene } from '../src/lessons/c/scene/RackScene';
+import { applyFocusVisibility, focusedDeviceMoved, makeScene, reconcileScene, updateCablingScene } from '../src/lessons/c/scene/RackScene';
 import { createState as createDState } from '../src/lessons/d/engine';
-import { createState as createFState } from '../src/lessons/f/engine';
+import { apply as applyF, createState as createFState } from '../src/lessons/f/engine';
+import type { Action as FAction } from '../src/lessons/f/types';
 import { apply as applyG, createState as createGState } from '../src/lessons/g/engine';
 import type { Action as GAction } from '../src/lessons/g/types';
 
@@ -54,6 +55,19 @@ describe('rack scene lesson variants', () => {
     const cables = sceneData.cablingGroup.children.filter((child) => child.name.startsWith('cable-label:') && child.visible).map((child) => child.name);
     expect(cables.length).toBeGreaterThan(0);
     expect(cables.every((name) => name.startsWith('cable-label:db01-'))).toBe(true);
+  });
+
+  it('leaves the close view of a server once that server slides out, and only then', () => {
+    let state = createFState();
+    for (const cable of ['psu1', 'psu2', 'nic1']) state = applyF(state, { type: 'disconnect_cable', cableId: `db01-${cable}` } as FAction).state;
+    const before = state;
+    for (const side of ['left', 'right'] as const) state = applyF(state, { type: 'unfasten_ear', side, deviceId: 'srv-db01' }).state;
+    expect(focusedDeviceMoved('srv-db01', before, state)).toBe(false);
+    const out = applyF(state, { type: 'slide_server', to: 'out', deviceId: 'srv-db01' });
+    expect(out.ok).toBe(true);
+    expect(focusedDeviceMoved('srv-db01', state, out.state)).toBe(true);
+    expect(focusedDeviceMoved('srv-fs01', state, out.state)).toBe(false);
+    expect(focusedDeviceMoved(null, state, out.state)).toBe(false);
   });
 
   it('shows the breaker lever down and the lamp dark after a trip, and a dark light on the loose power supply', () => {

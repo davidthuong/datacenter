@@ -1901,6 +1901,14 @@ function focusBounds(view: FocusView, serverY: number, serverZ = 0, serverX = 0)
   return new THREE.Box3(new THREE.Vector3(-9.8, y - 2.0, -14.9), new THREE.Vector3(9.8, y + 2.0, -13.5));
 }
 
+/** True when the device in a close view is no longer where that view was framed. */
+export function focusedDeviceMoved(focusedId: string | null | undefined, before: any, after: any): boolean {
+  const fixture = FIXTURE_IDS.find((deviceId) => deviceId === focusedId);
+  if (fixture) return fixtureOf(after, fixture).position !== 'in';
+  const server = MOVABLE_DEVICE_IDS.find((deviceId) => deviceId === focusedId);
+  return Boolean(server) && mountOfAny(before, server!).position !== mountOfAny(after, server!).position;
+}
+
 export function applyFocusVisibility(sceneData: SceneData, focus: FocusView | null, focusedIdOverride?: string): void {
   const { scene, interactionRoot, attachedRails, nuts, helper, serverDropTargets } = sceneData;
   scene.userData.focusDeviceId = focus ? focusedIdOverride ?? focusDeviceId(focus) : null;
@@ -1997,6 +2005,7 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
   const toolRef = useRef<RackTool | null>(null);
   const [railDeviceChoice, setRailDeviceChoice] = useState<SceneDeviceId>('srv-app02');
   const railDeviceChoiceRef = useRef<SceneDeviceId>('srv-app02');
+  const previousStateRef = useRef<any>(state);
   const hoverTargetRef = useRef<string | null>(null);
   const hoverEndpointRef = useRef<string | null>(null);
   const cableDragRef = useRef<{ endpointId: string; pointerId: number } | null>(null);
@@ -3122,14 +3131,14 @@ export default function RackScene({ state, feedback, selected, connectedFocus, o
     const stripsLeft = strips.length > ((sceneData.scene.userData.strips as string | undefined) ?? strips).length;
     sceneData.scene.userData.strips = strips;
     reconcileScene(sceneData, state, toolRef.current, variant);
-    // A switch or PDU that has just left the rack leaves its close view empty: step back to the rear.
-    const focusedFixture = FIXTURE_IDS.find((deviceId) => deviceId === sceneData.scene.userData.focusDeviceId);
-    if (focusedFixture && fixtureOf(state, focusedFixture).position !== 'in') {
+    // Equipment that has just moved leaves its close view empty: step back to the rear.
+    if (focusedDeviceMoved(sceneData.scene.userData.focusDeviceId as string | null | undefined, previousStateRef.current, state)) {
       applyFocusVisibility(sceneData, null);
       reconcileScene(sceneData, state, toolRef.current, variant);
       fitCameraRef.current(Math.PI - 0.24, 1.28, RACK_CENTER_Y);
       updateCameraRef.current();
     }
+    previousStateRef.current = state;
     const pulledOut = MOVABLE_DEVICE_IDS.filter((deviceId) => mountOfAny(state, deviceId).position === 'rails-out');
     const previouslyOut = (sceneData.scene.userData.pulledOut as MovableDeviceId[] | undefined) ?? pulledOut;
     sceneData.scene.userData.pulledOut = pulledOut;
