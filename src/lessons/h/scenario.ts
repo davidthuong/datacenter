@@ -1,4 +1,4 @@
-import type { BackupConfig, BmcServerId, DataVolume, IsoContent, LaptopFile, NetworkConfig, Repository, State } from './types';
+import type { BackupConfig, BmcServerId, DataVolume, IsoContent, LaptopFile, NetworkConfig, NewSnapshot, Repository, State } from './types';
 
 export interface ServerRecord {
   id: BmcServerId;
@@ -102,6 +102,15 @@ function oldRepository(): Repository {
   return { oldSnapshots: 42, newSnapshots: [], checkedAt: null };
 }
 
+/** Old snapshots were made every night at 02:00 from 2026-11-16 on. */
+export function snapshotsOf(repository: Repository): NewSnapshot[] {
+  const old = Array.from({ length: repository.oldSnapshots }, (_, index) => {
+    const date = index < 15 ? `2026-11-${16 + index}` : `2026-12-${String(index - 14).padStart(2, '0')}`;
+    return { time: `${date} 02:00`, clients: BACKUP_CONFIG.clients.length };
+  });
+  return [...old, ...repository.newSnapshots];
+}
+
 export function createDataVolume(): DataVolume {
   return {
     filesystem: 'xfs', uuid: DATA_UUID, label: 'backup',
@@ -123,7 +132,7 @@ export function createLaptopFiles(): Record<string, LaptopFile> {
 
 export function freshSystemFiles(version: '12.4' | '10.9', network: NetworkConfig): Record<string, string | null> {
   return {
-    ...directoryMap('/', '/boot', '/boot/efi', '/etc', '/home', '/home/admin', '/mnt', '/srv', '/tmp', '/var', '/var/lib'),
+    ...directoryMap('/', '/boot', '/etc', '/home', '/home/admin', '/mnt', '/srv', '/tmp', '/var', '/var/lib'),
     '/etc/os-release': `NAME="Nebula Linux"\nVERSION="${version}"\nID="nebula"\nVERSION_ID="${version}"\nPRETTY_NAME="Nebula Linux ${version}"\n`,
     '/etc/hostname': `${network.hostname}\n`,
     '/etc/resolv.conf': `nameserver ${network.dns}\n`,

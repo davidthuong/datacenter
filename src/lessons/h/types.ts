@@ -95,6 +95,12 @@ export interface InstalledSystem {
   lastBoot: BootReport | null;
   configChangedSinceBoot: boolean;
   checkedSinceBoot: boolean;
+  /** The file opened last in this session; saving is allowed only for it. */
+  editor: { path: string; canWrite: boolean } | null;
+  /** /etc/fstab changed and systemd still knows the old version: `mount` prints a reminder. */
+  fstabEdited: boolean;
+  /** What `journalctl -u nebula-backup` shows. */
+  journal: string[];
 }
 
 export interface DataVolume {

@@ -1,4 +1,5 @@
 import type { LaptopFile, State } from './types';
+import { dateLine } from './clock';
 import { loseMedia } from './machine';
 import { answers, isReachable, lookUpHost } from './network';
 import { CONTENT_HASHES, ISO_10, ISO_12, ISO_SIZE, OLD_ISO_SIZE, SHA256SUMS_CONTENT, backupRecord } from './scenario';
@@ -30,19 +31,6 @@ const no = (output: string): CommandOutcome => ({ ok: false, output });
 
 export function isoFiles(state: State): string[] {
   return Object.keys(state.laptopFiles).filter((name) => /\.iso(\.\d+)?$/.test(name)).sort();
-}
-
-/** Simulated clock: 2026-12-28 09:00 plus the minutes that long jobs took. */
-export function clock(state: State): { date: string; time: string } {
-  const total = 9 * 60 + state.minutes;
-  const two = (value: number) => String(value).padStart(2, '0');
-  return { date: `2026-12-${28 + Math.floor(total / 1440)}`, time: `${two(Math.floor(total / 60) % 24)}:${two(total % 60)}` };
-}
-
-export function dateLine(state: State): string {
-  const { date, time } = clock(state);
-  const day = Number(date.slice(-2));
-  return `${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][(day - 28) % 7]} Dec ${day} ${time}:00 +07 2026`;
 }
 
 export function fileSize(bytes: number): string {
@@ -213,6 +201,7 @@ Host key verification failed.`;
 }
 
 function logIn(state: State): string {
+  state.system!.editor = null;
   state.session = { kind: 'server', cwd: '/home/admin', hostKey: state.system!.hostKey };
   return `Nebula Linux ${state.system!.version}\nLast login: ${dateLine(state)} from 10.20.10.57`;
 }

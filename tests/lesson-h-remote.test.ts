@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { installSystem } from '../src/lessons/h/system';
 import { apply, consoleText, createState, isAction, reachable, replayProgress } from '../src/lessons/h/engine';
 import type { Action, NetworkConfig, State } from '../src/lessons/h/types';
 
@@ -105,13 +106,7 @@ describe('Lesson H remote machine', () => {
     state.boot = choice;
     if (choice !== 'disk') state.media = 'nebula-linux-12.4-x86_64.iso';
     if (hasSystem) {
-      state.system = {
-        volume: 'os', version: '12.4', network, hostKey: 'SHA256:test', boots: 0,
-        files: {}, mounts: [], repositories: {},
-        service: { installed: false, enabled: false, status: 'inactive', loaded: null, failure: null },
-        lastBoot: null, configChangedSinceBoot: false, checkedSinceBoot: false,
-      };
-      state.systems.os = state.system;
+      installSystem(state, 'os', '12.4', network);
     }
     state = step(state, { type: 'console_reboot' });
     expect(state.screen).toBe(expected);

@@ -1,5 +1,8 @@
 import type { NetworkConfig, State, VolumeId } from './types';
-import { freshSystemFiles, nextHostKey } from './scenario';
+import { startService } from './backup-service';
+import { locate } from './filesystem';
+import { mountAtBoot } from './fstab';
+import { backupRecord, freshSystemFiles, nextHostKey } from './scenario';
 
 /** Puts a fresh system on an already erased volume. It becomes the one that boots. */
 export function installSystem(state: State, volume: VolumeId, version: '12.4' | '10.9', network: NetworkConfig): void {
@@ -16,20 +19,29 @@ export function installSystem(state: State, volume: VolumeId, version: '12.4' | 
     lastBoot: null,
     configChangedSinceBoot: false,
     checkedSinceBoot: false,
+    editor: null,
+    fstabEdited: false,
+    journal: [],
   };
   state.systems[volume] = state.system;
   state.installs += 1;
+}
+
+/** Is DATA what one sees at the directory of the backups? */
+export function dataAtBackupPath(state: State): boolean {
+  const place = locate(state, backupRecord.dataMount);
+  return place.partition === 'data' && place.path === '/';
 }
 
 /** Runs on every boot of the installed system and decides what the console shows next. */
 export function startSystem(state: State): void {
   const system = state.system!;
   system.boots += 1;
-  system.mounts = [{ source: 'root', target: '/', readOnly: false }, { source: 'boot', target: '/boot', readOnly: false }, { source: 'efi', target: '/boot/efi', readOnly: false }];
-  system.service = { ...system.service, status: 'inactive', loaded: null, failure: null };
-  // PART 2: replace the fixed mounts above with /etc/fstab (which may end in emergency mode), then start enabled services.
-  state.screen = 'os';
-  system.lastBoot = { dataAtBackupPath: false, serviceActive: false };
+  Object.assign(system.service, { status: 'inactive', loaded: null, failure: null });
+  const healthy = mountAtBoot(state);
+  state.screen = healthy ? 'os' : 'emergency';
+  if (healthy && system.service.enabled) startService(state);
+  system.lastBoot = { dataAtBackupPath: dataAtBackupPath(state), serviceActive: system.service.status === 'active' };
   system.configChangedSinceBoot = false;
   system.checkedSinceBoot = false;
 }
