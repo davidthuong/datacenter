@@ -602,6 +602,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .lesson-i-scene .rack-camera-controls button[aria-pressed='true'] { border-color: var(--mint); color: var(--mint); }
 .lesson-i-scene .rack-camera-controls button:disabled { opacity: .42; cursor: not-allowed; }
 .lesson-i-scene .rack-scene-feedback { font-size: 13px; line-height: 1.4; }
+.lesson-i-scene .rack-scene-feedback p { margin: 0; }
 .lesson-i-scene .rack-scene-feedback strong { flex: 0 0 auto; margin-left: auto; color: var(--amber); font-weight: 600; }
 .lesson-i-scene .rack-stage-hint { font-size: 12px; }
 .is-fullscreen .lesson-i-scene { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
@@ -676,7 +677,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
   .lesson-i-scene .lesson-i-toolbar .rack-camera-controls { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 0; }
   .lesson-i-scene .lesson-i-toolbar .rack-camera-controls button { padding: 0 2px; }
   .lesson-i-scene .rack-scene-feedback { flex-wrap: wrap; }
+  .lesson-i-scene .rack-scene-feedback p { flex: 1 1 calc(100% - 30px); }
   .lesson-i-scene .rack-scene-feedback strong { margin-left: 22px; }
+  .lesson-i-question span { flex-basis: 100%; }
   .is-fullscreen .lesson-i-scene { grid-template-rows: auto auto minmax(0, 1fr); }
   .is-fullscreen .lesson-i-scene .rack-scene-stage { grid-row: 3; }
   .lesson-i-lamps { right: 8px; font-size: 11px; }

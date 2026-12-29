@@ -190,7 +190,7 @@ export default function MemoryScene({ state, feedback, onAction, onNotify }: Pro
           })}
         </div>
       </div>
-      <div className="rack-scene-feedback" role="status" aria-live="polite"><span aria-hidden="true">↳</span>{feedback}<strong>{held ? `Đang cầm ${held.label}` : 'Tay đang trống'}</strong></div>
+      <div className="rack-scene-feedback" role="status" aria-live="polite"><span aria-hidden="true">↳</span><p>{feedback}</p><strong>{held ? `Đang cầm ${held.label}` : 'Tay đang trống'}</strong></div>
       <div className="rack-scene-stage" ref={host}>
         {failed ? <div className="rack-webgl-error" role="alert"><strong>Không mở được cảnh 3D</strong><span>Trình duyệt này không chạy được WebGL. Hãy thử trình duyệt khác.</span></div> : null}
         {lampText(state, view).length ? <ul className="lesson-i-lamps">{lampText(state, view).map((line) => <li key={line}>{line}</li>)}</ul> : null}
