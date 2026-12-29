@@ -339,9 +339,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .is-fullscreen .rack-scene-footer { grid-column: 1; grid-row: 3; align-self: end; justify-self: start; z-index: 2; min-height: 0; padding: 4px 10px; border: 0; pointer-events: none; }
 .is-fullscreen .rack-scene-footer .button { display: none; }
 
-.is-fullscreen .c-drawer { position: fixed; top: 8px; right: 8px; bottom: 8px; z-index: 220; display: flex; flex-direction: column; width: min(420px, calc(100vw - 16px)); border: 1px solid var(--line); background: #0a191f; transform: translateX(calc(100% + 18px)); transition: transform .2s ease, visibility .2s; visibility: hidden; box-shadow: -20px 0 55px rgba(0,0,0,.42); }
+.is-fullscreen .c-drawer { position: fixed; top: 8px; right: 8px; bottom: 8px; z-index: 220; display: flex; flex-direction: column; width: min(420px, calc(100vw - 16px)); border: 1px solid var(--line); background: #0a191f; transform: translateX(calc(100% + 18px)); transition: transform .2s ease, visibility .2s; visibility: hidden; pointer-events: none; box-shadow: -20px 0 55px rgba(0,0,0,.42); }
 @media (min-width: 621px) { .lesson-maintenance-workbench.is-fullscreen .c-drawer:has(.c-panel-terminal.is-active, .c-panel-profile.is-active) { width: min(780px, 60vw); } }
-.is-fullscreen .c-drawer.is-open { transform: translateX(0); visibility: visible; }
+.is-fullscreen .c-drawer.is-open { transform: translateX(0); visibility: visible; pointer-events: auto; }
 .is-fullscreen .c-drawer-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .is-fullscreen .c-drawer-panel { display: none; min-width: 0; }
 .is-fullscreen .c-drawer-panel.is-active { display: block; }
@@ -612,6 +612,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .lesson-i-question span { flex: 1 1 auto; }
 .lesson-i-question button { min-height: 44px; padding: 0 14px; border: 1px solid #31545a; border-radius: 2px; background: #0b2028; color: #dcebe7; font-size: 13px; font-weight: 700; }
 .lesson-i-question button:hover { border-color: var(--mint); color: var(--mint); }
+.is-fullscreen .lesson-i-drawer .c-drawer-head, .is-fullscreen .lesson-i-drawer .c-drawer-tabs { flex: 0 0 auto; }
 .lesson-i-workbench .c-drawer-tabs { grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); }
 .lesson-i-workbench .c-drawer-tabs button { min-height: 44px; font-size: 12px; }
 .lesson-i-drawer-feedback { flex: 0 0 auto; margin: 0; padding: 8px 14px; border-bottom: 1px solid var(--line); color: var(--cyan); font-size: 13px; line-height: 1.45; }

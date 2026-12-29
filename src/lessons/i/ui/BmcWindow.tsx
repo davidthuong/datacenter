@@ -42,6 +42,8 @@ function LogPage({ state, server, dispatch }: PageProps) {
   return (
     <>
       <RealNames of="log" />
+      <button className="lesson-h-page-button" type="button" disabled={!entries.some((entry) => entry.open)} onClick={() => dispatch({ type: 'handle_log' })}>Đánh dấu đã xử lý</button>
+      <RealNames of="handled" />
       <ol className="lesson-i-log">
         {entries.map((entry, index) => (
           <li key={entries.length - index} className={`is-${entry.level}`}>
@@ -49,8 +51,6 @@ function LogPage({ state, server, dispatch }: PageProps) {
           </li>
         ))}
       </ol>
-      <button className="lesson-h-page-button" type="button" disabled={!entries.some((entry) => entry.open)} onClick={() => dispatch({ type: 'handle_log' })}>Đánh dấu đã xử lý</button>
-      <RealNames of="handled" />
     </>
   );
 }

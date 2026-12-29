@@ -81,7 +81,7 @@ export function showState(data: SceneData, state: State, view: ViewName): void {
     for (const item of lamps.locator) setLamp(item, COLORS.blue, server.locator);
     for (const psu of [1, 2] as Psu[]) {
       setLamp(lamps.psu[psu], COLORS.mint, server.cords[psu]);
-      setCord(rack.cords[id][psu], id, psu, server.cords[psu]);
+      setCord(rack.cords[id][psu], id, psu, { plugged: server.cords[psu], pulledOut: id === 'app05' && state.railOut });
     }
   }
 
