@@ -1,6 +1,7 @@
-import type { NetworkConfig, State } from './types';
+import type { Mount, NetworkConfig, State } from './types';
 import { parseConfig } from './backup-service';
 import { findPartition } from './disks';
+import { FSTAB, locate, SERVICE_CONFIG } from './filesystem';
 import { entryProblem, fstabText, mountAtBoot, parseFstab, type FstabEntry } from './fstab';
 import { BACKUP_CONFIG, backupRecord } from './scenario';
 import { dataAtBackupPath } from './system';
@@ -44,12 +45,18 @@ function dataLineFault(state: State, entry: FstabEntry): { fault: FstabFault; re
   return problem ? { fault: 'broken-line', reason: `Dòng fstab của ${entry.target} không gắn được: ${problem}` } : null;
 }
 
+/** A mount that hides a file or directory the server needs, for example a partition mounted on /etc. */
+export function hidingMount(state: State): Mount | null {
+  const needed = [FSTAB, SERVICE_CONFIG, backupRecord.dataMount, `${backupRecord.dataMount}/repo`, `${backupRecord.dataMount}/config`];
+  return needed.map((path) => locate(state, path).mount).find(({ target }) => target !== '/' && target !== backupRecord.dataMount) ?? null;
+}
+
 /** Device names swap at every boot, so a line has to work at the next boot and at the one after it. */
 function survivesReboots(state: State): boolean {
   return [1, 2].every((boots) => {
     const later = structuredClone(state);
     later.system!.boots += boots;
-    return mountAtBoot(later) && dataAtBackupPath(later);
+    return mountAtBoot(later) && dataAtBackupPath(later) && !hidingMount(later);
   });
 }
 

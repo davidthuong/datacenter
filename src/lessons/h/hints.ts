@@ -1,5 +1,5 @@
-import type { Action, State } from './types';
-import { fstabFaults, isRecordedConfig, networkMistakes, recordedNetwork, sameClients, type FstabFault } from './checks';
+import type { Action, Mount, State } from './types';
+import { fstabFaults, hidingMount, isRecordedConfig, networkMistakes, recordedNetwork, sameClients, type FstabFault } from './checks';
 import { entryAt, FSTAB, isUnder, locate, SERVICE_CONFIG } from './filesystem';
 import { isoFiles } from './laptop';
 import { attachedImage, BACKUP_BMC_IP, BACKUP_CONFIG, BACKUP_HOSTNAME, BACKUP_ID, backupRecord, BOOT_UUID, DATA_CONFIG, DATA_UUID, EFI_UUID, ISO_12, ROOT_UUID, serverRecords, snapshotsOf } from './scenario';
@@ -164,17 +164,24 @@ function putMediaBack(state: State): Step | null {
   return onBmc(state, step('Máy đã cài xong. Trên BMC còn thứ gì chưa trả lại như cũ?', 'Đĩa cài còn gắn hoặc máy còn để khởi động từ CD thì có lần khởi động sẽ quay lại trình cài.', `Trên trang BMC, ${parts.join(', rồi ')}.`, ...actions));
 }
 
-/** Takes away whatever covers the mount point of DATA. */
-function clearMountPoint(state: State): Step | null {
+/** Unmounting is refused while something uses the directory, so whatever is inside goes first. */
+function unmount(state: State, mount: Mount, look: string, narrow: string): Step {
   const { mounts, service } = state.system!;
-  const top = mounts.filter((mount) => mount.target === MOUNT).at(-1);
+  const inner = mounts.filter((item) => isUnder(item.target, mount.target)).at(-1)!;
+  const { target } = inner;
+  if (state.session.kind === 'server' && locate(state, state.session.cwd).mount === inner) return typed(look, `${narrow} Terminal đang đứng trong thư mục đó nên chưa tháo được.`, 'cd /');
+  if (service.loaded && isUnder(service.loaded.repo, target) && (service.loaded.volume === 'data') === (inner.source === 'data')) return typed(look, `${narrow} Dịch vụ backup đang giữ thư mục này nên phải dừng nó.`, 'sudo systemctl stop nebula-backup');
+  return typed(look, narrow, `sudo umount ${target}`);
+}
+
+/** Takes away whatever covers the mount point of DATA or the files of the system. */
+function removeWrongMount(state: State): Step | null {
+  const hiding = hidingMount(state);
+  if (hiding) return unmount(state, hiding, 'Xem mọi ổ đang gắn bằng findmnt.', `Có một phân vùng gắn đè lên ${hiding.target}, che mất thứ hệ thống cần ở đó. Tháo ra.`);
+  const top = state.system!.mounts.filter((mount) => mount.target === MOUNT).at(-1);
   if (!top || (top.source === 'data' && !top.readOnly)) return null;
   const narrow = top.source === 'data' ? 'DATA đang gắn chỉ đọc nên backup mới không ghi vào được. Tháo ra để gắn lại.' : 'Đang gắn ở đó là một phân vùng của ổ hệ điều hành, không phải DATA. Tháo ra trước.';
-  const look = `Xem ${MOUNT} đang là phân vùng nào: findmnt, rồi ls.`;
-  if (state.session.kind === 'server' && isUnder(state.session.cwd, MOUNT)) return typed(look, `${narrow} Terminal đang đứng trong thư mục đó nên chưa tháo được.`, 'cd ~');
-  if (service.loaded && isUnder(service.loaded.repo, MOUNT)) return typed(look, `${narrow} Dịch vụ backup đang giữ thư mục này nên phải dừng nó.`, 'sudo systemctl stop nebula-backup');
-  if (mounts.some((mount) => mount.target !== MOUNT && isUnder(mount.target, MOUNT))) return typed(look, `${narrow} Bên dưới còn một ổ khác, khởi động lại là cách gọn nhất.`, 'sudo reboot');
-  return typed(look, narrow, `sudo umount ${MOUNT}`);
+  return unmount(state, top, `Xem ${MOUNT} đang là phân vùng nào: findmnt, rồi ls.`, narrow);
 }
 
 const fstabHints: Record<FstabFault, [string, string]> = {
@@ -189,8 +196,8 @@ const fstabHints: Record<FstabFault, [string, string]> = {
 };
 
 function mountData(state: State): Step | null {
-  const covered = clearMountPoint(state);
-  if (covered) return covered;
+  const wrong = removeWrongMount(state);
+  if (wrong) return wrong;
   const place = entryAt(state, MOUNT);
   if (place?.kind === 'file') return typed(`Xem ${MOUNT} là gì: ls -l /srv.`, 'Đó là một file, không phải thư mục, nên không gắn ổ vào được.', `sudo rm ${MOUNT}`);
   if (!place) return typed('Hồ sơ ghi DATA phải gắn ở đâu? Thư mục đó đã có chưa?', `Chưa có ${MOUNT}. Tạo thư mục trước rồi mới gắn được.`, `sudo mkdir -p ${MOUNT}`);
@@ -202,7 +209,6 @@ function mountData(state: State): Step | null {
     return step(look, narrow, `Trong Terminal, gõ:\n${line}\nĐể file đúng bốn dòng này rồi bấm Lưu file:\n${FULL_FSTAB.trimEnd()}`, { type: 'command', line }, { type: 'save_file', via: 'ssh', path: FSTAB, content: FULL_FSTAB });
   }
   if (dataAtBackupPath(state)) return null;
-  if (state.system!.mounts.some((mount) => mount.target === MOUNT)) return typed('Xem thứ tự các ổ đang gắn bằng findmnt.', 'Có ổ khác gắn đè lên thư mục cha. fstab đã đúng nên khởi động lại là gọn nhất.', 'sudo reboot');
   return typed('Đã ghi fstab, nhưng DATA đã được gắn chưa?', 'Bảo máy gắn mọi dòng trong fstab ngay bây giờ. Đây cũng là cách thử file trước khi khởi động lại.', 'sudo mount -a');
 }
 
@@ -247,7 +253,6 @@ function makeBackup(state: State): Step | null {
 
 /** Work inside the server, in an order that never needs undoing. */
 function workOnServer(state: State): Step | null {
-  if (locate(state, '/').partition !== 'root') return null;
   return mountData(state) ?? configureService(state) ?? runService(state) ?? tryReboot(state) ?? makeBackup(state);
 }
 
