@@ -7,15 +7,16 @@ import { lessonD } from '../lessons/d';
 import { lessonE } from '../lessons/e';
 import { lessonF } from '../lessons/f';
 import { lessonG } from '../lessons/g';
+import { lessonH } from '../lessons/h';
 import { LessonMenu } from './LessonMenu';
 import { hintSetKey, loadProgress, saveProgress, type HintLevels } from './progress';
 import { ResultScreen } from './ResultScreen';
 
-const lessons = [lessonA, lessonB, lessonC, lessonD, lessonE, lessonF, lessonG] as Array<LessonDefinition<any, any>>;
-type Route = '' | 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g';
+const lessons = [lessonA, lessonB, lessonC, lessonD, lessonE, lessonF, lessonG, lessonH] as Array<LessonDefinition<any, any>>;
+type Route = '' | 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h';
 
 function routeFromHash(hash: string): Route {
-  const match = hash.match(/^#\/bai\/([abcdefg])$/);
+  const match = hash.match(/^#\/bai\/([abcdefgh])$/);
   return match ? match[1] as Route : '';
 }
 
@@ -23,8 +24,8 @@ function goTo(route: Route): void {
   window.location.hash = route ? `#/bai/${route}` : '';
 }
 
-function isRackLesson(id: string): boolean {
-  return new Set(['c', 'd', 'e', 'f', 'g']).has(id);
+function opensFullscreen(id: string): boolean {
+  return new Set(['c', 'd', 'e', 'f', 'g', 'h']).has(id);
 }
 
 export default function Shell() {
@@ -46,7 +47,7 @@ function LessonRoute({ lesson, onBack }: { lesson: LessonDefinition<any, any>; o
   const [hintsUsed, setHintsUsed] = useState(initial.hintsUsed);
   const [hintLevels, setHintLevels] = useState<HintLevels>(initial.hintLevels);
   const [lessonFullscreen, setLessonFullscreen] = useState(() => {
-    if (!isRackLesson(lesson.id)) return false;
+    if (!opensFullscreen(lesson.id)) return false;
     try { return window.localStorage.getItem(`nebula-lesson-${lesson.id}-fullscreen`) !== 'false'; } catch { return true; }
   });
   const [feedback, setFeedback] = useState('Sẵn sàng nhận ticket.');
@@ -146,12 +147,12 @@ function LessonRoute({ lesson, onBack }: { lesson: LessonDefinition<any, any>; o
     command={command}
     notify={setFeedback}
     onRequestReset={() => setPendingReset(true)}
-    fullscreen={isRackLesson(lesson.id) ? lessonFullscreen : false}
-    onToggleFullscreen={isRackLesson(lesson.id) ? toggleLessonFullscreen : undefined}
-    onBackToLessons={isRackLesson(lesson.id) ? onBack : undefined}
-    hintContent={isRackLesson(lesson.id) ? hintContent : undefined}
+    fullscreen={opensFullscreen(lesson.id) ? lessonFullscreen : false}
+    onToggleFullscreen={opensFullscreen(lesson.id) ? toggleLessonFullscreen : undefined}
+    onBackToLessons={opensFullscreen(lesson.id) ? onBack : undefined}
+    hintContent={opensFullscreen(lesson.id) ? hintContent : undefined}
   /></div>;
-  const fullscreenLesson = isRackLesson(lesson.id) && lessonFullscreen && !closed;
+  const fullscreenLesson = opensFullscreen(lesson.id) && lessonFullscreen && !closed;
   return <>
     <div className={`lesson-route ${fullscreenLesson ? 'is-fullscreen-route' : ''}`}>
       {fullscreenLesson ? <div className="sr-only"><h1>{lesson.heroTitle ?? lesson.title}</h1><p>{lesson.heroSummary ?? lesson.shortSummary}</p></div> : null}

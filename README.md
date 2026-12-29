@@ -30,6 +30,7 @@ Mở địa chỉ Vite hiển thị trong terminal.
 | E | Bảo trì nóng: tìm và thay nguồn, ổ đĩa hỏng khi server đang chạy, chờ RAID 5 rebuild, đóng ticket | `#/bai/e` |
 | F | Sáng nay mất mạng: lần dây sau rack 3D và gõ lệnh switch để tìm nguyên nhân, sửa về đúng hồ sơ | `#/bai/f` |
 | G | Cắt điện nhánh A: đối chiếu hai nhánh nguồn, phối hợp thợ điện và theo dõi rack trong lúc bảo trì | `#/bai/g` |
+| H | Cài lại server từ xa qua BMC, giữ DATA và đưa dịch vụ backup chạy lại | `#/bai/h` |
 
 Mỗi bài có tiến độ riêng (lưu trong `localStorage`), gợi ý ba mức chỉ hiện khi bấm, và màn kết quả chấm theo tiêu chí. Nút **Làm lại** xóa tiến độ của bài đang mở.
 
@@ -70,6 +71,13 @@ Mỗi bài có tiến độ riêng (lưu trong `localStorage`), gợi ý ba mứ
 - Mở đầu ở phía sau rack để đối chiếu đèn PSU, đường dây và hai thanh PDU.
 - Hồ sơ cho biết từng PSU đi về ổ nào; tab **Thợ điện** dùng để báo cắt hoặc đóng lại nhánh A.
 - Dùng terminal để đọc tải PDU, kiểm tra IPMI/NMS và ghi chú bàn giao trước khi đóng phiếu.
+
+## Bài H: cài lại server từ xa
+
+- Mở trang BMC bằng địa chỉ trong tab **Hồ sơ**, đối chiếu serial, rồi cài hệ điều hành từ file ISO qua ổ ảo và console từ xa.
+- Terminal bắt đầu trên laptop (tải ISO, kiểm tra mã, khoá SSH) và chuyển sang server khi SSH vào được. Gõ `help` ở mỗi bên để xem lệnh có trong bài.
+- Bôi đen rồi `Ctrl+C` để chép từ Terminal, `Ctrl+V` để dán.
+- BMC, trình cài và `nebula-backup` là sản phẩm hư cấu. Cài đặt, tải và khởi động xong ngay, chỉ đồng hồ mô phỏng chạy.
 
 ## Kiểm thử
 

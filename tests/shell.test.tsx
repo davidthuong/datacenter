@@ -97,7 +97,7 @@ describe('lesson shell routing and registry', () => {
 
   it('shows menu status as chưa làm, đang làm, and updates to result status', () => {
     render(<App />);
-    expect(screen.getAllByText('chưa làm').length).toBe(7);
+    expect(screen.getAllByText('chưa làm').length).toBe(8);
     window.localStorage.setItem(lessonA.storageKey, JSON.stringify({ version: 1, actions: [{ type: 'check_backup' }] }));
     cleanup();
     render(<App />);
