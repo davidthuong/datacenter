@@ -165,6 +165,29 @@ describe('3D cabling geometry', () => {
     }
   });
 
+  it('gives each Lesson F network cable a distinct channel line', () => {
+    const endpoints = allCablingEndpoints(14, {}, {}, true, true);
+    const byId = new Map(endpoints.map((endpoint) => [endpoint.id, endpoint]));
+    const pairs = [
+      ['fs01-nic1-port', 'sw-core-port-10'],
+      ['db01-nic1-port', 'sw-core-port-11'],
+      ['srv-bak01-nic1', 'sw-core-port-12'],
+      ['srv-app03-nic1', 'sw-core-port-13'],
+      ['srv-web01-nic1', 'sw-core-port-14'],
+      ['srv-web02-nic1', 'sw-core-port-15'],
+      ['srv-app02-nic1', 'sw-core-port-24'],
+    ] as const;
+    const channels = pairs.map(([firstId, secondId]) => {
+      const route = cableRouteForEndpoints(byId.get(firstId)!, byId.get(secondId)!);
+      return route.slice(4, 6).map((point) => [point.x, point.z] as const);
+    });
+    for (let first = 0; first < channels.length; first += 1) {
+      for (let second = first + 1; second < channels.length; second += 1) {
+        expect(Math.abs(channels[first][0][0] - channels[second][0][0]) > 0.04 || Math.abs(channels[first][0][1] - channels[second][0][1]) > 0.04).toBe(true);
+      }
+    }
+  });
+
   it('keeps FS01 and DB01 routes off unrelated sockets after both devices move', () => {
     const endpoints = allCablingEndpoints(14, { fs01: 17, db01: 12 });
     const byId = new Map(endpoints.map((endpoint) => [endpoint.id, endpoint]));

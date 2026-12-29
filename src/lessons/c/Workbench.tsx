@@ -1,10 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { LessonTicket, LessonWorkbenchProps } from '../types';
 
-export type RackLessonVariant = 'c' | 'd';
+export type RackLessonVariant = 'c' | 'd' | 'f';
 import { devicePowerState, fixtureOf, linkStatus } from './engine';
 import { devicePowerState as dDevicePowerState, linkStatus as dLinkStatus } from '../d/engine';
+import { devicePowerState as fDevicePowerState, linkStatus as fLinkStatus } from '../f/engine';
 import { cableLabelOptions as dCableLabelOptions, newServerLabelOptions as dServerLabelOptions, newServers as dServers } from '../d/scenario';
+import { connectionRecords as fConnectionRecords, networkCableIds as fNetworkCableIds, networkCableLabelOptions as fCableLabelOptions } from '../f/scenario';
 import { PDU_OUTLET_COUNT } from './types';
 import type { Cable, Outlet, Port } from './types';
 import { labelOptions, serverLabelOptions } from './scenario';
@@ -16,14 +18,23 @@ import { TicketPanel } from '../../shell/TicketPanel';
 type SelectedEndpoint = { id: string; label: string } | null;
 type PendingDisconnect = { cableId: string; label: string } | null;
 type PendingPowerOff = { deviceId: string; label: string } | null;
-type DrawerTab = 'ticket' | 'hints' | 'cabling' | 'bmc' | 'labels' | 'terminal';
+type DrawerTab = 'ticket' | 'hints' | 'profile' | 'cabling' | 'bmc' | 'labels' | 'terminal';
 
 const appCableIds = ['srv-app02-psu1', 'srv-app02-psu2', 'srv-app02-bmc', 'srv-app02-nic1'] as const;
 const newServerIds = ['srv-bak01', 'srv-app03', 'srv-web01', 'srv-web02'] as const;
 const dCableIds = newServerIds.flatMap((id) => [`${id}-psu1`, `${id}-psu2`, `${id}-bmc`, `${id}-nic1`]);
 
-function endpointName(state: any, id: string): string {
-  return state.ports[id]?.name ?? state.outlets[id]?.name ?? state.cables[id]?.name ?? id;
+function hasFourServers(variant: RackLessonVariant): boolean {
+  return variant === 'd' || variant === 'f';
+}
+
+function isLessonF(variant: RackLessonVariant): boolean {
+  return variant === 'f';
+}
+
+function endpointName(state: any, id: string, variant: RackLessonVariant = 'c'): string {
+  const name = state.ports[id]?.name ?? state.outlets[id]?.name ?? state.cables[id]?.name ?? id;
+  return variant === 'f' ? name.replace(/ · (?:VLAN \d+|shutdown)/g, '') : name;
 }
 
 function connectionForEndpoint(state: any, endpointId: string): { cable: Cable; peerId: string } | undefined {
@@ -55,13 +66,17 @@ function endpointPowerReady(state: any, endpointId: string, variant: RackLessonV
   const port = state.ports[endpointId];
   if (!port) return true;
   if (port.deviceId === 'srv-app02' && port.kind === 'network') return state.poweredOn;
-  return (variant === 'd' ? dDevicePowerState(state, port.deviceId) : devicePowerState(state, port.deviceId));
+  return variant === 'f'
+    ? fDevicePowerState(state, port.deviceId)
+    : variant === 'd'
+      ? dDevicePowerState(state, port.deviceId)
+      : devicePowerState(state, port.deviceId);
 }
 
 function endpointLinkUp(state: any, id: string, endpoint: Port | Outlet | Cable, connection: { cable: Cable; peerId: string } | undefined, variant: RackLessonVariant = 'c'): boolean {
   if (!connection || !isNetworkEndpoint(endpoint)) return false;
   const endpointPortId = state.cables[id]?.endpointId ?? id;
-  const status = variant === 'd' ? dLinkStatus(state, endpointPortId) : linkStatus(state, endpointPortId);
+  const status = variant === 'f' ? fLinkStatus(state, endpointPortId) : variant === 'd' ? dLinkStatus(state, endpointPortId) : linkStatus(state, endpointPortId);
   return status.up
     && endpointPowerReady(state, connection.cable.endpointId, variant)
     && endpointPowerReady(state, connection.cable.connectedTo ?? connection.peerId, variant);
@@ -71,12 +86,13 @@ function PanelTitle({ eyebrow, title, action }: { eyebrow: string; title: string
   return <div className="panel-title"><div><span className="eyebrow">{eyebrow}</span><h2>{title}</h2></div>{action}</div>;
 }
 
-function TicketForm({ state, ticket, dispatch }: { state: any; ticket: LessonTicket; dispatch: (action: any) => void }) {
+function TicketForm({ state, ticket, dispatch, variant = 'c' }: { state: any; ticket: LessonTicket; dispatch: (action: any) => void; variant?: RackLessonVariant }) {
   const [notes, setNotes] = useState(state.ticket.notes);
   useEffect(() => setNotes(state.ticket.notes), [state.ticket.notes]);
+  const lessonF = variant === 'f';
   return <TicketPanel ticket={ticket}>
     <form className="ticket-form" onSubmit={(event) => { event.preventDefault(); dispatch({ type: 'close_ticket', notes }); }}>
-      <label htmlFor="lesson-c-notes">Ghi chú xử lý<textarea id="lesson-c-notes" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Mô tả lắp đặt, cấp nguồn, nối mạng và kiểm tra" rows={4} /></label>
+      <label htmlFor={`${lessonF ? 'lesson-f' : 'lesson-c'}-notes`}>Ghi chú xử lý<textarea id={`${lessonF ? 'lesson-f' : 'lesson-c'}-notes`} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder={lessonF ? 'Ghi tên từng máy bị lỗi, nguyên nhân và đã sửa gì' : 'Mô tả lắp đặt, cấp nguồn, nối mạng và kiểm tra'} rows={4} /></label>
       <button className="button button-primary" type="submit">Đóng ticket <span aria-hidden="true">↗</span></button>
     </form>
   </TicketPanel>;
@@ -87,29 +103,31 @@ function EndpointButton({ state, id, onTap, selectedId, variant = 'c' }: { state
   const endpoint = state.ports[id] ?? state.outlets[id] ?? state.cables[id];
   if (!endpoint) return null;
   const connection = connectionForEndpoint(state, id);
-  const connectionLabel = connection ? `→ ${endpointName(state, connection.peerId)}` : undefined;
+  const connectionLabel = connection ? `→ ${endpointName(state, connection.peerId, variant)}` : undefined;
   const detail = connection?.cable.label ?? state.cables[id]?.label ?? connectionLabel;
   const connected = Boolean(connection);
   const network = isNetworkEndpoint(endpoint);
   const linkUp = network ? endpointLinkUp(state, id, endpoint, connection, variant) : undefined;
   const linkLabel = network ? `, ${linkUp ? 'có link' : 'không link'}` : '';
-  const ledOn = linkUp ?? connected;
-  return <button className={`endpoint-button ${connected ? 'endpoint-connected' : ''} ${network ? 'endpoint-network' : ''} ${selectedId === id ? 'endpoint-selected' : ''}`} type="button" onClick={() => onTap(id)} aria-label={`${endpoint.name}${connection ? `, đang nối ${connection.peerId ? endpointName(state, connection.peerId) : ''}` : ', đang trống'}${linkLabel}`}>
-    <span className={`endpoint-led ${ledOn ? 'led-on' : ''}`} aria-hidden="true">{ledOn ? '●' : '○'}</span><span className="endpoint-copy"><strong>{endpoint.name}</strong><small>{endpointKindLabel(endpoint)}{detail ? ` ${detail}` : ' · trống'}{network ? ` · ${linkUp ? 'có link' : 'không link'}` : ''}</small></span>
+  const ledOn = variant === 'f' && network ? Boolean(linkUp) : (linkUp ?? connected);
+  const displayName = endpointName(state, id, variant);
+  return <button className={`endpoint-button ${connected ? 'endpoint-connected' : ''} ${network ? 'endpoint-network' : ''} ${selectedId === id ? 'endpoint-selected' : ''}`} type="button" onClick={() => onTap(id)} aria-label={`${displayName}${connection ? `, đang nối ${connection.peerId ? endpointName(state, connection.peerId, variant) : ''}` : ', đang trống'}${linkLabel}`}>
+    <span className={`endpoint-led ${ledOn ? 'led-on' : ''}`} aria-hidden="true">{ledOn ? '●' : '○'}</span><span className="endpoint-copy"><strong>{displayName}</strong><small>{endpointKindLabel(endpoint)}{detail ? ` ${detail}` : ' · trống'}{network ? ` · ${linkUp ? 'có link' : 'không link'}` : ''}</small></span>
   </button>;
 }
 
 function AccessibleCablingList({ state, selected, onTap, forceOpen = false, variant = 'c' }: { state: any; selected: SelectedEndpoint; onTap: (id: string) => void; forceOpen?: boolean; variant?: RackLessonVariant }) {
   const isFixtureAvailable = (deviceId: 'sw-core' | 'sw-mgmt' | 'pdu-a' | 'pdu-b') => fixtureOf(state, deviceId).position === 'in';
+  const expanded = hasFourServers(variant);
   const groups: Array<[string, string[]]> = [
     ['SRV-APP02', appCableIds as unknown as string[]],
     ['PDU A', Array.from({ length: PDU_OUTLET_COUNT }, (_, index) => `pdu-a-outlet-${index + 1}`)],
     ['PDU B', Array.from({ length: PDU_OUTLET_COUNT }, (_, index) => `pdu-b-outlet-${index + 1}`)],
-    ['SW-MGMT', ['sw-mgmt-port-12', 'sw-mgmt-port-13', 'sw-mgmt-port-14', ...(variant === 'd' ? ['sw-mgmt-port-15', 'sw-mgmt-port-16', 'sw-mgmt-port-17', 'sw-mgmt-port-18', 'sw-mgmt-port-19'] : [])]],
-    ['SW-CORE', ['sw-core-port-24', 'sw-core-port-23', 'sw-core-port-25', 'sw-core-port-10', 'sw-core-port-11', ...(variant === 'd' ? ['sw-core-port-12', 'sw-core-port-13', 'sw-core-port-14', 'sw-core-port-15', 'sw-core-port-16'] : [])]],
+    ['SW-MGMT', ['sw-mgmt-port-12', 'sw-mgmt-port-13', 'sw-mgmt-port-14', ...(expanded ? ['sw-mgmt-port-15', 'sw-mgmt-port-16', 'sw-mgmt-port-17', 'sw-mgmt-port-18', 'sw-mgmt-port-19'] : [])]],
+    ['SW-CORE', ['sw-core-port-24', 'sw-core-port-23', 'sw-core-port-25', 'sw-core-port-10', 'sw-core-port-11', ...(expanded ? ['sw-core-port-12', 'sw-core-port-13', 'sw-core-port-14', 'sw-core-port-15', 'sw-core-port-16'] : [])]],
     ['SRV-FS01', ['fs01-psu1', 'fs01-psu2', 'fs01-nic1-port']],
     ['SRV-DB01', ['db01-psu1', 'db01-psu2', 'db01-nic1-port']],
-    ...(variant === 'd' ? newServerIds.map((id) => [dServers[id].name.split(' · ')[0], dCableIds.filter((cableId) => cableId.startsWith(`${id}-`))] as [string, string[]]) : []),
+    ...(expanded ? newServerIds.map((id) => [dServers[id].name.split(' · ')[0], dCableIds.filter((cableId) => cableId.startsWith(`${id}-`))] as [string, string[]]) : []),
   ];
   return <details className="panel accessible-cabling-list" open={forceOpen || undefined}>
     <summary className="button button-quiet" role="button" aria-label="Mở cổng và ổ cắm">Mở cổng và ổ cắm</summary>
@@ -124,13 +142,23 @@ function AccessibleCablingList({ state, selected, onTap, forceOpen = false, vari
 }
 
 function LabelPanel({ state, dispatch, variant = 'c' }: { state: any; dispatch: (action: any) => void; variant?: RackLessonVariant }) {
-  const ids = variant === 'd' ? dCableIds : [...appCableIds];
-  const labelSets: Record<string, string[]> = variant === 'd' ? dCableLabelOptions : Object.fromEntries(ids.map((id) => [id, labelOptions]));
+  const ids = variant === 'f' ? fNetworkCableIds : variant === 'd' ? dCableIds : [...appCableIds];
+  const labelSets: Record<string, string[]> = variant === 'f' ? fCableLabelOptions : variant === 'd' ? dCableLabelOptions : Object.fromEntries(ids.map((id) => [id, labelOptions]));
   const serverIds = variant === 'd' ? newServerIds : [];
-  return <section className="panel labels-panel"><PanelTitle eyebrow="HỒ SƠ CÁP" title="Nhãn sau khi lắp" /><div className="label-form">
+  return <section className="panel labels-panel"><PanelTitle eyebrow="HỒ SƠ CÁP" title={variant === 'f' ? 'Nhãn dây mạng' : 'Nhãn sau khi lắp'} /><div className="label-form">
     {ids.map((id) => <label key={id} htmlFor={`label-${id}`}>{state.cables[id]?.name}<select id={`label-${id}`} value={state.cables[id]?.label ?? ''} onChange={(event) => dispatch({ type: 'select_cable_label', cableId: id, label: event.target.value })}><option value="">Chọn nhãn…</option>{labelSets[id]?.map((option: string) => <option key={option} value={option}>{option}</option>)}</select></label>)}
     {variant === 'd' ? serverIds.map((id) => <label key={id} htmlFor={`server-label-${id}`}>{dServers[id].name.split(' · ')[0]}<select id={`server-label-${id}`} value={state.labels[id] ?? ''} onChange={(event) => dispatch({ type: 'select_server_label', deviceId: id, label: event.target.value })}><option value="">Chọn nhãn…</option>{dServerLabelOptions[id].map((option) => <option key={option} value={option}>{option}</option>)}</select></label>) : <label htmlFor="server-label">Nhãn tên trên server<select id="server-label" value={state.labels.server ?? ''} onChange={(event) => dispatch({ type: 'select_server_label', label: event.target.value })}><option value="">Chọn nhãn…</option>{serverLabelOptions.map((option) => <option key={option} value={option}>{option}</option>)}</select></label>}
   </div></section>;
+}
+
+function ProfilesPanel() {
+  return <section className="f-profiles panel" aria-label="Hồ sơ đấu nối">
+    <PanelTitle eyebrow="ĐỐI CHIẾU ĐẤU NỐI" title="Hồ sơ" />
+    <div className="f-records" role="table" aria-label="Hồ sơ đấu nối 12 dòng">
+      <div className="f-record-head" role="row"><span>Máy</span><span>Cổng</span><span>IP</span><span>MAC</span><span>Switch/cổng</span><span>VLAN</span></div>
+      {fConnectionRecords.map((record) => <div className="f-record" role="row" key={record.cableId}><strong>{record.server}</strong><span>{record.port}</span><code>{record.ip}</code><code>{record.mac}</code><span>{record.switchId === 'sw-core' ? 'SW-CORE' : 'SW-MGMT'} Gi1/0/{record.portNumber}</span><span>{record.vlan}</span></div>)}
+    </div>
+  </section>;
 }
 
 function CrashCart({ state, dispatch, panelRef, focusToken, onClose }: { state: any; dispatch: (action: any) => void; panelRef: React.RefObject<HTMLElement | null>; focusToken: number; onClose?: () => void }) {
@@ -159,7 +187,7 @@ function PowerOffDialog({ pending, onCancel, onConfirm }: { pending: PendingPowe
   return <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Xác nhận tắt nguồn"><div className="confirm-modal"><span className="modal-mark">!</span><h2>Xác nhận tắt nguồn</h2><p>Bạn sắp tắt {pending.label}. Thao tác này sẽ được ghi nhận trong mô phỏng.</p><div className="modal-actions"><button className="button button-quiet" type="button" onClick={onCancel}>Hủy</button><button className="button button-danger" type="button" onClick={onConfirm}>Xác nhận tắt</button></div></div></div>;
 }
 
-export default function LessonCWorkbench({ state, prompt, feedback, ticket, dispatch, command, onRequestReset, fullscreen = false, onToggleFullscreen, onBackToLessons, hintContent, variant = 'c' }: LessonWorkbenchProps<any, any> & { variant?: RackLessonVariant }) {
+export default function LessonCWorkbench({ state, prompt, feedback, ticket, dispatch, command, onRequestReset, fullscreen = false, onToggleFullscreen, onBackToLessons, hintContent, variant = 'c', onEndpointSelection }: LessonWorkbenchProps<any, any> & { variant?: RackLessonVariant; onEndpointSelection?: (id: string | null) => void }) {
   const [selected, setSelected] = useState<SelectedEndpoint>(null);
   const [connectedFocus, setConnectedFocus] = useState<{ cableId: string; label: string } | null>(null);
   const [pendingDisconnect, setPendingDisconnect] = useState<PendingDisconnect>(null);
@@ -172,25 +200,29 @@ export default function LessonCWorkbench({ state, prompt, feedback, ticket, disp
   const shellTicket = ticket ?? { id: 'CHG-2026-0117', title: 'Lắp SRV-APP02 vào rack R01', description: 'Thực hiện thay đổi phần cứng theo phiếu.', meta: [] };
   const openDrawer = (tab: DrawerTab) => { setDrawerTab(tab); setDrawerOpen(true); };
   const handleEndpointTap = (id: string) => {
-    if (!id) { setSelected(null); setConnectedFocus(null); return; }
+    if (!id) { setSelected(null); setConnectedFocus(null); onEndpointSelection?.(null); return; }
     const connection = connectionForEndpoint(state, id);
     if (connection) {
       setSelected(null);
-      setConnectedFocus({ cableId: connection.cable.id, label: `${endpointName(state, connection.cable.endpointId)} ${connection.cable.connectedTo ? `→ ${endpointName(state, connection.cable.connectedTo)}` : ''}` });
+      onEndpointSelection?.(null);
+      setConnectedFocus({ cableId: connection.cable.id, label: `${endpointName(state, connection.cable.endpointId, variant)} ${connection.cable.connectedTo ? `→ ${endpointName(state, connection.cable.connectedTo, variant)}` : ''}` });
       return;
     }
     setConnectedFocus(null);
-    if (!selected) { setSelected({ id, label: endpointName(state, id) }); return; }
-    if (selected.id === id) { setSelected(null); return; }
+    if (!selected) { setSelected({ id, label: endpointName(state, id, variant) }); onEndpointSelection?.(id); return; }
+    if (selected.id === id) { setSelected(null); onEndpointSelection?.(null); return; }
     dispatch({ type: 'connect_cable', first: selected.id, second: id });
     setSelected(null);
+    onEndpointSelection?.(null);
   };
 
   const requestDisconnect = (cableId: string) => {
     const cable = state.cables[cableId];
     if (!cable) return;
-    const label = `${endpointName(state, cable.endpointId)} → ${cable.connectedTo ? endpointName(state, cable.connectedTo) : 'chưa cắm'}`;
-    if (cable.endpointId.startsWith('fs01-') || cable.endpointId.startsWith('db01-')) setPendingDisconnect({ cableId, label });
+    const cableLabel = `${endpointName(state, cable.endpointId, variant)} → ${cable.connectedTo ? endpointName(state, cable.connectedTo, variant) : 'chưa cắm'}`;
+    const hasLink = variant === 'f' && cable.kind === 'network' && fLinkStatus(state, cable.endpointId).up;
+    const label = hasLink ? `Dây này đang có link · ${cableLabel}` : cableLabel;
+    if (hasLink || cable.endpointId.startsWith('fs01-') || cable.endpointId.startsWith('db01-')) setPendingDisconnect({ cableId, label });
     else { dispatch({ type: 'disconnect_cable', cableId }); setConnectedFocus(null); }
   };
 
@@ -212,17 +244,22 @@ export default function LessonCWorkbench({ state, prompt, feedback, ticket, disp
       connectedFocus={connectedFocus ? { cableId: connectedFocus.cableId, label: connectedFocus.label } : null}
       onEndpointTap={handleEndpointTap}
       onPower={(deviceId) => {
-        if (deviceId && (deviceId === 'srv-fs01' || deviceId === 'srv-db01' || (variant === 'd' && deviceId.startsWith('srv-')))) {
-          const powered = variant === 'd' ? dDevicePowerState(state, deviceId) : devicePowerState(state, deviceId);
+        if (deviceId && (deviceId === 'srv-fs01' || deviceId === 'srv-db01' || (hasFourServers(variant) && deviceId.startsWith('srv-')))) {
+          const powered = variant === 'f' ? fDevicePowerState(state, deviceId) : variant === 'd' ? dDevicePowerState(state, deviceId) : devicePowerState(state, deviceId);
           if (powered) setPendingPowerOff({ deviceId, label: state.devices[deviceId]?.name?.split(' · ')[0] ?? deviceId });
           else dispatch({ type: 'press_power', deviceId });
         } else {
           dispatch({ type: state.poweredOn ? 'power_off' : 'press_power' });
         }
       }}
-      onOpenCrashCart={() => { setCrashCartFocusToken((value) => value + 1); dispatch({ type: 'open_crash_cart' }); if (fullscreen) openDrawer('bmc'); }}
+      onOpenCrashCart={() => {
+        if (variant === 'f') { dispatch({ type: 'open_crash_cart' }); return; }
+        setCrashCartFocusToken((value) => value + 1);
+        dispatch({ type: 'open_crash_cart' });
+        if (fullscreen) openDrawer('bmc');
+      }}
       onRequestDisconnect={(cableId) => requestDisconnect(cableId)}
-      onClearEndpointSelection={() => { setSelected(null); setConnectedFocus(null); }}
+      onClearEndpointSelection={() => { setSelected(null); setConnectedFocus(null); onEndpointSelection?.(null); }}
       onAction={dispatch}
       variant={variant}
       onShowTicket={() => fullscreen ? openDrawer('ticket') : ticketRef.current?.scrollIntoView({ block: 'nearest' })}
@@ -238,25 +275,30 @@ export default function LessonCWorkbench({ state, prompt, feedback, ticket, disp
   const drawer = <aside className={`c-drawer ${drawerOpen ? 'is-open' : ''}`} aria-label="Bảng thao tác bổ sung">
     <div className="c-drawer-head"><span className="eyebrow">KHU VỰC HỖ TRỢ</span><button className="button button-small button-quiet" type="button" onClick={closeDrawer}>Đóng ngăn</button></div>
     <div className="c-drawer-tabs" role="tablist" aria-label="Nội dung khu vực hỗ trợ">
-      {([['ticket', 'Phiếu'], ['hints', 'Gợi ý'], ['cabling', 'Cổng & ổ cắm'], ['bmc', 'BMC'], ['labels', 'Nhãn dây'], ['terminal', 'Terminal']] as const).map(([tab, label]) => <button key={tab} type="button" role="tab" aria-selected={drawerTab === tab} className={drawerTab === tab ? 'tab-active' : ''} onClick={() => { setDrawerTab(tab); setDrawerOpen(true); }}>{label}</button>)}
+      {(isLessonF(variant)
+        ? [['ticket', 'Phiếu'], ['hints', 'Gợi ý'], ['profile', 'Hồ sơ'], ['cabling', 'Cổng & ổ cắm'], ['labels', 'Nhãn dây'], ['terminal', 'Terminal']] as const
+        : [['ticket', 'Phiếu'], ['hints', 'Gợi ý'], ['cabling', 'Cổng & ổ cắm'], ['bmc', 'BMC'], ['labels', 'Nhãn dây'], ['terminal', 'Terminal']] as const
+      ).map(([tab, label]) => <button key={tab} type="button" role="tab" aria-selected={drawerTab === tab} className={drawerTab === tab ? 'tab-active' : ''} onClick={() => { setDrawerTab(tab); setDrawerOpen(true); }}>{label}</button>)}
     </div>
     <div className="c-drawer-body">
-      {drawerPanel('ticket', <section ref={ticketRef}><TicketForm state={state} ticket={shellTicket} dispatch={dispatch} /></section>)}
+      {drawerPanel('ticket', <section ref={ticketRef}><TicketForm state={state} ticket={shellTicket} dispatch={dispatch} variant={variant} /></section>)}
       {fullscreen ? drawerPanel('hints', <div className="c-drawer-hints">{hintContent ?? <p className="muted-note">Không có gợi ý.</p>}</div>) : null}
+      {isLessonF(variant) ? drawerPanel('profile', <ProfilesPanel />) : null}
       {drawerPanel('cabling', <><div className="c-below-scene-heading"><div><span className="eyebrow">CHẶNG 2 · MẶT SAU 3D</span><h2>Đi dây và cấu hình</h2></div></div><AccessibleCablingList state={state} selected={selected} onTap={handleEndpointTap} forceOpen variant={variant} /></>)}
-      {drawerPanel('bmc', <>{fullscreen && !crashCartPlugged ? <p className="c-drawer-note">Chưa cắm màn hình tại chỗ vào server.</p> : null}<CrashCart state={state} dispatch={dispatch} panelRef={crashCartPanelRef} focusToken={crashCartFocusToken} onClose={closeDrawer} /></>)}
+      {!isLessonF(variant) ? drawerPanel('bmc', <>{fullscreen && !crashCartPlugged ? <p className="c-drawer-note">Chưa cắm màn hình tại chỗ vào server.</p> : null}<CrashCart state={state} dispatch={dispatch} panelRef={crashCartPanelRef} focusToken={crashCartFocusToken} onClose={closeDrawer} /></>) : null}
       {drawerPanel('labels', <div className="c-secondary-grid"><LabelPanel state={state} dispatch={dispatch} variant={variant} /></div>)}
-      {drawerPanel('terminal', <div className="c-terminal-grid"><TerminalPanel helpText={<><code>server</code> chuyển sang console SRV-APP02; <code>laptop</code> chuyển về laptop quản trị.</>} prompt={prompt} onCommand={command} quickCommands={['help', 'server', 'laptop', 'ping ']} /></div>)}
+      {drawerPanel('terminal', <div className="c-terminal-grid"><TerminalPanel helpText={isLessonF(variant) ? <><code>help</code> xem lệnh; <code>nms</code> xem giám sát; <code>ssh sw-core</code> hoặc <code>ssh sw-mgmt</code> vào switch.</> : <><code>server</code> chuyển sang console SRV-APP02; <code>laptop</code> chuyển về laptop quản trị.</>} prompt={prompt} onCommand={command} quickCommands={isLessonF(variant) ? ['help', 'nms', 'ssh sw-core', 'ssh sw-mgmt', 'ping '] : ['help', 'server', 'laptop', 'ping ']} /></div>)}
     </div>
     {fullscreen ? <div className="c-drawer-footer"><button className="button button-quiet" type="button" onClick={onRequestReset}>Làm lại từ đầu</button></div> : null}
   </aside>;
 
   // One tree for both modes: CSS rearranges it, so typed notes, the terminal and the 3D view survive the toggle.
-  return <div className={`lesson-workbench lesson-c-workbench ${fullscreen ? 'is-fullscreen' : 'is-windowed'}`}>
+  return <div className={`lesson-workbench lesson-c-workbench lesson-${variant}-workbench ${fullscreen ? 'is-fullscreen' : 'is-windowed'}`}>
     <div className="c-workbench-actions" aria-label="Điều khiển khu thao tác">
       {fullscreen ? <>
         <button className="button button-quiet" type="button" onClick={onBackToLessons}>← Danh sách bài</button>
         <button className="button button-quiet" type="button" onClick={() => openDrawer('ticket')}>Xem phiếu</button>
+        {isLessonF(variant) ? <button className="button button-quiet" type="button" onClick={() => openDrawer('profile')}>Hồ sơ</button> : null}
         <button className="button button-quiet" type="button" onClick={() => openDrawer('hints')}>Gợi ý</button>
         <button className="button button-quiet" type="button" onClick={() => openDrawer('terminal')}>Terminal</button>
         <button className="button button-quiet" type="button" onClick={onRequestReset}>Làm lại</button>

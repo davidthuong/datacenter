@@ -108,6 +108,7 @@ export function allCablingEndpoints(
   productionStartUs: { fs01?: number; db01?: number } = {},
   fixtureStartUs: { 'sw-core'?: number; 'sw-mgmt'?: number } = {},
   includeNewServers = false,
+  lessonFLabels = false,
 ): CablingEndpoint[] {
   const fs01StartU = productionStartUs.fs01 ?? 10;
   const db01StartU = productionStartUs.db01 ?? 5;
@@ -166,7 +167,9 @@ export function allCablingEndpoints(
       endpoints.push(serverEndpoint(`${id}-nic1`, `${name} · NIC1`, id, 'network', offsets.NIC1.x, offsets.NIC1.y, server.startU, server.heightU));
     }
   }
-  return endpoints;
+  return lessonFLabels
+    ? endpoints.map((item) => ({ ...item, usable: true, name: item.name.replace(/ · (?:VLAN \d+|shutdown)/g, '') }))
+    : endpoints;
 }
 
 export function isRearEndpointVisible(cameraZ: number, endpointFace: EndpointFace = 'rear'): boolean {
@@ -254,7 +257,8 @@ function channelForEndpoint(endpoint: CablingEndpoint): number {
 // Each cable gets its own lane so that no two share a line.
 function cableSlot(first: CablingEndpoint, second: CablingEndpoint): number {
   const server = isPduEndpoint(first) || first.deviceId.startsWith('sw-') ? second : first;
-  const device = Math.max(0, ['srv-app02', 'srv-fs01', 'srv-db01'].indexOf(server.deviceId));
+  const orderedDevices = ['srv-app02', 'srv-fs01', 'srv-db01', ...newServerIds];
+  const device = Math.max(0, orderedDevices.indexOf(server.deviceId));
   return device * 3 + { psu: 0, bmc: 1, network: 2 }[server.kind];
 }
 

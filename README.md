@@ -28,6 +28,7 @@ Mở địa chỉ Vite hiển thị trong terminal.
 | C | Lắp server mới vào rack 42U: cage nut, ray, nguồn, cáp, BMC, IP, nhãn | `#/bai/c` |
 | D | Lắp một đợt bốn server (4U, 2U, 1U, 1U) vào rack đang chạy: chọn máy, ray, nguồn, 16 dây, ping, nhãn | `#/bai/d` |
 | E | Bảo trì nóng: tìm và thay nguồn, ổ đĩa hỏng khi server đang chạy, chờ RAID 5 rebuild, đóng ticket | `#/bai/e` |
+| F | Sáng nay mất mạng: lần dây sau rack 3D và gõ lệnh switch để tìm nguyên nhân, sửa về đúng hồ sơ | `#/bai/f` |
 
 Mỗi bài có tiến độ riêng (lưu trong `localStorage`), gợi ý ba mức chỉ hiện khi bấm, và màn kết quả chấm theo tiêu chí. Nút **Làm lại** xóa tiến độ của bài đang mở.
 
@@ -56,6 +57,13 @@ Mỗi bài có tiến độ riêng (lưu trong `localStorage`), gợi ý ba mứ
 - Xem trạng thái trên terminal trước khi rút bất cứ thứ gì. Rebuild chỉ tiến khi bạn chờ (`wait 15` hoặc nút **Chờ 15 phút**).
 - Đây là bản giản lược: controller, firmware, BMC và server thật có hành vi khác nhau theo hãng; terminal cũng chỉ mô phỏng perccli/storcli/ssacli/ipmitool.
 
+## Bài F: sáng nay mất mạng
+
+- Mở đầu ở phía sau rack. Mỗi cổng mạng có đèn link: hai vạch hai bên cổng, xanh khi có link.
+- Tab **Hồ sơ** có bảng đấu nối đúng của 12 dây. Terminal: `nms` xem giám sát, `ssh sw-core` / `ssh sw-mgmt` vào switch, CLI kiểu IOS (`show interfaces status`, `show mac address-table`, `conf t`...), gõ tắt được như thật.
+- Bấm vào cổng để xem dây đi đâu hoặc rút dây. Với dây đang rút, chọn cổng phía server để **Thử dây** hoặc **Thay dây mới**.
+- Đây là bản giản lược: không có trunk, STP, LACP; switch Nebula là hư cấu.
+
 ## Kiểm thử
 
 ```bash
@@ -64,7 +72,7 @@ npm run typecheck
 npm run build
 ```
 
-`npm run build` tạo trang tĩnh trong `dist/`. Vite cảnh báo một gói JavaScript lớn hơn 500 kB (do terminal và thư viện 3D; phần 3D chỉ tải khi mở bài C).
+`npm run build` tạo trang tĩnh trong `dist/`. Vite cảnh báo một gói JavaScript lớn hơn 500 kB (do terminal và thư viện 3D; phần 3D chỉ tải khi mở bài cần nó).
 
 ## Cấu trúc
 
