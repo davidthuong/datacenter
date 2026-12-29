@@ -234,4 +234,42 @@ describe('3D cabling geometry', () => {
     expect(pduLeg!.y).toBeCloseTo(second.position.y - PDU_OUTLET_PITCH / 2);
     expect(routeAvoidsPortAreas(route, endpoints, first.id, second.id)).toBe(true);
   });
+
+  it('keeps C/D/F standard routes identical and separates G crossed power lanes', () => {
+    const endpoints = allCablingEndpoints(14, {}, {}, true, true);
+    const byId = new Map(endpoints.map((endpoint) => [endpoint.id, endpoint]));
+    const cEndpoints = new Map(allCablingEndpoints().map((endpoint) => [endpoint.id, endpoint]));
+    const fEndpoints = new Map(allCablingEndpoints(14, {}, {}, true, true).map((endpoint) => [endpoint.id, endpoint]));
+    for (const [serverId, outletId] of [['db01-psu1', 'pdu-a-outlet-2'], ['db01-psu2', 'pdu-a-outlet-3']] as const) {
+      const standard = cableRouteForEndpoints(byId.get(serverId)!, byId.get(outletId)!);
+      expect(standard).toEqual(cableRouteForEndpoints(cEndpoints.get(serverId)!, cEndpoints.get(outletId)!));
+      expect(standard).toEqual(cableRouteForEndpoints(fEndpoints.get(serverId)!, fEndpoints.get(outletId)!));
+      expect(routeAvoidsPortAreas(standard, endpoints, serverId, outletId)).toBe(true);
+    }
+    const g1 = cableRouteForEndpoints(byId.get('db01-psu1')!, byId.get('pdu-a-outlet-2')!);
+    const g2 = cableRouteForEndpoints(byId.get('db01-psu2')!, byId.get('pdu-a-outlet-3')!);
+    expect(g1[4].x).not.toBe(g2[4].x);
+    expect(g1[4].z).not.toBe(g2[4].z);
+  });
+
+  it('gives every cable in G initial power state a distinct channel or horizontal run', () => {
+    const endpoints = new Map(allCablingEndpoints(14, {}, {}, true, true).map((endpoint) => [endpoint.id, endpoint]));
+    const pairs = [
+      ['fs01-psu1', 'pdu-a-outlet-1'], ['fs01-psu2', 'pdu-b-outlet-1'],
+      ['db01-psu1', 'pdu-a-outlet-2'], ['db01-psu2', 'pdu-a-outlet-3'],
+      ['srv-app02-psu1', 'pdu-a-outlet-7'], ['srv-app02-psu2', 'pdu-b-outlet-7'],
+      ['srv-bak01-psu1', 'pdu-a-outlet-9'], ['srv-bak01-psu2', 'pdu-b-outlet-9'],
+      ['srv-app03-psu1', 'pdu-a-outlet-10'], ['srv-app03-psu2', 'pdu-b-outlet-10'],
+      ['srv-web01-psu1', 'pdu-a-outlet-11'], ['srv-web01-psu2', 'pdu-b-outlet-11'],
+      ['srv-web02-psu1', 'pdu-a-outlet-12'], ['srv-web02-psu2', 'pdu-b-outlet-12'],
+    ] as const;
+    const routes = pairs.map(([first, second]) => cableRouteForEndpoints(endpoints.get(first)!, endpoints.get(second)!));
+    for (let first = 0; first < routes.length; first += 1) for (let second = first + 1; second < routes.length; second += 1) {
+      const a = routes[first];
+      const b = routes[second];
+      const distinctChannel = Math.abs(a[4].x - b[4].x) > 0.04 || Math.abs(a[4].z - b[4].z) > 0.04;
+      const distinctRun = Math.abs(a[4].y - b[4].y) > 0.04 || Math.abs(a[5].y - b[5].y) > 0.04;
+      expect(distinctChannel || distinctRun).toBe(true);
+    }
+  });
 });

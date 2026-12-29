@@ -6,15 +6,16 @@ import { lessonC } from '../lessons/c';
 import { lessonD } from '../lessons/d';
 import { lessonE } from '../lessons/e';
 import { lessonF } from '../lessons/f';
+import { lessonG } from '../lessons/g';
 import { LessonMenu } from './LessonMenu';
 import { hintSetKey, loadProgress, saveProgress, type HintLevels } from './progress';
 import { ResultScreen } from './ResultScreen';
 
-const lessons = [lessonA, lessonB, lessonC, lessonD, lessonE, lessonF] as Array<LessonDefinition<any, any>>;
-type Route = '' | 'a' | 'b' | 'c' | 'd' | 'e' | 'f';
+const lessons = [lessonA, lessonB, lessonC, lessonD, lessonE, lessonF, lessonG] as Array<LessonDefinition<any, any>>;
+type Route = '' | 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g';
 
 function routeFromHash(hash: string): Route {
-  const match = hash.match(/^#\/bai\/([abcdef])$/);
+  const match = hash.match(/^#\/bai\/([abcdefg])$/);
   return match ? match[1] as Route : '';
 }
 
@@ -23,7 +24,7 @@ function goTo(route: Route): void {
 }
 
 function isRackLesson(id: string): boolean {
-  return new Set(['c', 'd', 'e', 'f']).has(id);
+  return new Set(['c', 'd', 'e', 'f', 'g']).has(id);
 }
 
 export default function Shell() {

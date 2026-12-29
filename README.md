@@ -29,6 +29,7 @@ Mở địa chỉ Vite hiển thị trong terminal.
 | D | Lắp một đợt bốn server (4U, 2U, 1U, 1U) vào rack đang chạy: chọn máy, ray, nguồn, 16 dây, ping, nhãn | `#/bai/d` |
 | E | Bảo trì nóng: tìm và thay nguồn, ổ đĩa hỏng khi server đang chạy, chờ RAID 5 rebuild, đóng ticket | `#/bai/e` |
 | F | Sáng nay mất mạng: lần dây sau rack 3D và gõ lệnh switch để tìm nguyên nhân, sửa về đúng hồ sơ | `#/bai/f` |
+| G | Cắt điện nhánh A: đối chiếu hai nhánh nguồn, phối hợp thợ điện và theo dõi rack trong lúc bảo trì | `#/bai/g` |
 
 Mỗi bài có tiến độ riêng (lưu trong `localStorage`), gợi ý ba mức chỉ hiện khi bấm, và màn kết quả chấm theo tiêu chí. Nút **Làm lại** xóa tiến độ của bài đang mở.
 
@@ -63,6 +64,12 @@ Mỗi bài có tiến độ riêng (lưu trong `localStorage`), gợi ý ba mứ
 - Tab **Hồ sơ** có bảng đấu nối đúng của 12 dây. Terminal: `nms` xem giám sát, `ssh sw-core` / `ssh sw-mgmt` vào switch, CLI kiểu IOS (`show interfaces status`, `show mac address-table`, `conf t`...), gõ tắt được như thật.
 - Bấm vào cổng để xem dây đi đâu hoặc rút dây. Dây vừa rút nằm trên tay: bấm cổng khác để cắm, hoặc chọn **Thử dây** / **Thay dây mới**.
 - Đây là bản giản lược: không có trunk, STP, LACP; switch Nebula là hư cấu.
+
+## Bài G: cắt điện nhánh A
+
+- Mở đầu ở phía sau rack để đối chiếu đèn PSU, đường dây và hai thanh PDU.
+- Hồ sơ cho biết từng PSU đi về ổ nào; tab **Thợ điện** dùng để báo cắt hoặc đóng lại nhánh A.
+- Dùng terminal để đọc tải PDU, kiểm tra IPMI/NMS và ghi chú bàn giao trước khi đóng phiếu.
 
 ## Kiểm thử
 
