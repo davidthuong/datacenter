@@ -119,6 +119,7 @@ function perform(state: State, action: Action): Outcome {
     case 'bmc_power': return state.openBmc === 'srv-bak01' ? power(state, action.op) : powerOther(state, state.openBmc!, action.op);
     case 'mount_media':
       if (!isoFiles(state).includes(action.file)) return refused(`Không có file ${action.file} trên laptop.`);
+      if (state.media !== action.file) loseMedia(state);
       state.media = action.file;
       return done(`Đã gắn ${action.file} vào ổ ảo.`);
     case 'eject_media':
