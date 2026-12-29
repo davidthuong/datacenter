@@ -156,7 +156,7 @@ function ProfilesPanel() {
     <PanelTitle eyebrow="ĐỐI CHIẾU ĐẤU NỐI" title="Hồ sơ" />
     <div className="f-records" role="table" aria-label="Hồ sơ đấu nối 12 dòng">
       <div className="f-record-head" role="row"><span>Máy</span><span>Cổng</span><span>IP</span><span>MAC</span><span>Switch/cổng</span><span>VLAN</span></div>
-      {fConnectionRecords.map((record) => <div className="f-record" role="row" key={record.cableId}><strong>{record.server}</strong><span>{record.port}</span><code>{record.ip}</code><code>{record.mac}</code><span>{record.switchId === 'sw-core' ? 'SW-CORE' : 'SW-MGMT'} Gi1/0/{record.portNumber}</span><span>{record.vlan}</span></div>)}
+      {fConnectionRecords.map((record) => <div className="f-record" role="row" key={record.cableId}><strong>{record.server}</strong><span>{record.port}</span><code>{record.ip}</code><code>{record.mac}</code><span>{record.switchId === 'sw-core' ? 'SW-CORE' : 'SW-MGMT'} Gi1/0/{record.portNumber}</span><span><span className="f-record-vlan">VLAN </span>{record.vlan}</span></div>)}
     </div>
   </section>;
 }
@@ -287,7 +287,7 @@ export default function LessonCWorkbench({ state, prompt, feedback, ticket, disp
       {drawerPanel('cabling', <><div className="c-below-scene-heading"><div><span className="eyebrow">CHẶNG 2 · MẶT SAU 3D</span><h2>Đi dây và cấu hình</h2></div></div><AccessibleCablingList state={state} selected={selected} onTap={handleEndpointTap} forceOpen variant={variant} /></>)}
       {!isLessonF(variant) ? drawerPanel('bmc', <>{fullscreen && !crashCartPlugged ? <p className="c-drawer-note">Chưa cắm màn hình tại chỗ vào server.</p> : null}<CrashCart state={state} dispatch={dispatch} panelRef={crashCartPanelRef} focusToken={crashCartFocusToken} onClose={closeDrawer} /></>) : null}
       {drawerPanel('labels', <div className="c-secondary-grid"><LabelPanel state={state} dispatch={dispatch} variant={variant} /></div>)}
-      {drawerPanel('terminal', <div className="c-terminal-grid"><TerminalPanel helpText={isLessonF(variant) ? <><code>help</code> xem lệnh; <code>nms</code> xem giám sát; <code>ssh sw-core</code> hoặc <code>ssh sw-mgmt</code> vào switch.</> : <><code>server</code> chuyển sang console SRV-APP02; <code>laptop</code> chuyển về laptop quản trị.</>} prompt={prompt} onCommand={command} quickCommands={isLessonF(variant) ? ['help', 'nms', 'ssh sw-core', 'ssh sw-mgmt', 'ping '] : ['help', 'server', 'laptop', 'ping ']} /></div>)}
+      {drawerPanel('terminal', <div className="c-terminal-grid"><TerminalPanel phoneFontSize={isLessonF(variant) ? 10 : undefined} helpText={isLessonF(variant) ? <><code>help</code> xem lệnh; <code>nms</code> xem giám sát; <code>ssh sw-core</code> hoặc <code>ssh sw-mgmt</code> vào switch.</> : <><code>server</code> chuyển sang console SRV-APP02; <code>laptop</code> chuyển về laptop quản trị.</>} prompt={prompt} onCommand={command} quickCommands={isLessonF(variant) ? ['help', 'nms', 'ssh sw-core', 'ssh sw-mgmt', 'ping '] : ['help', 'server', 'laptop', 'ping ']} /></div>)}
     </div>
     {fullscreen ? <div className="c-drawer-footer"><button className="button button-quiet" type="button" onClick={onRequestReset}>Làm lại từ đầu</button></div> : null}
   </aside>;
