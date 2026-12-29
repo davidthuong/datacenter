@@ -498,6 +498,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .lesson-h-volumes caption { padding-bottom: 6px; text-align: left; font: 700 14px 'Manrope', sans-serif; }
 .lesson-h-volumes th, .lesson-h-volumes td { padding: 9px 10px 9px 0; border-top: 1px solid var(--page-line); text-align: left; }
 .lesson-h-volumes th { color: var(--page-muted); font: 12px 'Manrope', sans-serif; }
+.real-names { display: block; margin: 6px 0 0; color: var(--page-muted, var(--muted)); font-size: 12px; line-height: 1.5; }
+.real-names b { font-weight: 600; }
 .lesson-h-page { max-width: 620px; font-size: 14px; line-height: 1.6; }
 .lesson-h-page > p { margin: 0 0 14px; }
 .lesson-h-page ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
