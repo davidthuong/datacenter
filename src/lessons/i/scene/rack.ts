@@ -6,7 +6,7 @@ import { PSU_X } from './server';
 
 /** Pulled out: the machine is forward on its rails and a cord still in it runs along with it. */
 export interface CordState { plugged: boolean; pulledOut: boolean }
-export interface CordModel { cable: THREE.Mesh; plug: THREE.Group }
+export interface CordModel { cable: THREE.Mesh; plug: THREE.Group; area: THREE.Group }
 export interface RackModel {
   root: THREE.Group;
   cords: Record<ServerId, Record<Psu, CordModel>>;
@@ -40,8 +40,8 @@ function createCord(parent: THREE.Object3D, server: ServerId, psu: Psu, targets:
   parent.add(cable);
   // The cord and its plug belong to the target, they never hide it.
   for (const node of [cable, plug]) node.traverse((item) => { item.userData.passThrough = true; });
-  target(targets, parent, `cord-${server}-${psu}`, { size: [4.3, 2.7, 1.4], at: [PSU_X[psu], CENTER_Y[server], PLUG_Z] });
-  return { cable, plug };
+  const area = target(targets, parent, `cord-${server}-${psu}`, { size: [4.3, 2.7, 1.4], at: [PSU_X[psu], CENTER_Y[server], PLUG_Z] });
+  return { cable, plug, area };
 }
 
 export function createRack(parent: THREE.Object3D, targets: Targets): RackModel {
@@ -83,5 +83,6 @@ export function setCord(cord: CordModel, server: ServerId, psu: Psu, state: Cord
   cord.cable.geometry.dispose();
   cord.cable.geometry = cordGeometry(server, psu, state);
   const [end] = cordPath(server, psu, state);
+  cord.area.position.z = PLUG_Z + (state.pulledOut ? EXTENSION : 0);
   cord.plug.position.set(end.x, end.y, end.z + (state.plugged ? 0.2 : 0));
 }

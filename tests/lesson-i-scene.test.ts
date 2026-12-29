@@ -85,6 +85,11 @@ describe('Lesson I scene', () => {
     showState(data, change((state) => { state.servers.app05.locator = true; state.servers.app05.cords[1] = false; }), 'front');
     expect(color(data.servers.app05.lamps.locator[0])).not.toBe(before.locator);
     expect(data.rack.cords.app05[1].plug.position.distanceTo(before.plug)).toBeGreaterThan(2);
+    for (const name of ['start', 'pulled out']) {
+      showState(data, states[name], 'rear');
+      // The learner clicks what is drawn: a plug that moved with its machine takes its click area along.
+      for (const { plug, area } of Object.values(data.rack.cords.app05)) expect(area.position.distanceTo(plug.position), name).toBeLessThan(1);
+    }
     showState(data, states['loose module'], 'cpu1');
     expect(data.modules['new-r32'].parent).toBe(data.board.slots.A3.root);
     expect(data.board.slots.A3.levers[0].rotation.x).not.toBe(0);

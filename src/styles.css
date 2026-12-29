@@ -653,6 +653,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .lesson-i-facts .is-warning { color: #8a5300; }
 .lesson-i-switch { display: flex; min-height: 44px; align-items: center; gap: 10px; border-top: 1px solid var(--page-line); font-weight: 700; }
 .lesson-i-switch input { width: 20px; height: 20px; accent-color: var(--page-accent); }
+.lesson-h-page:has(.lesson-i-log) .lesson-h-page-button { margin: 8px 0; }
 .lesson-h-page .lesson-i-log { display: block; margin: 12px 0 16px; padding: 0; list-style: none; }
 .lesson-h-page .lesson-i-log li { display: grid; grid-template-columns: auto auto 1fr; gap: 2px 14px; padding: 9px 0; border: 0; border-top: 1px solid var(--page-line); border-radius: 0; background: transparent; }
 .lesson-i-log time { color: var(--page-muted); font: 13px/1.7 var(--mono); }
